@@ -8,20 +8,24 @@ Pure Python standard library: no installs, no internet, nothing leaves your comp
 
 ## Quick start
 
-Needs Python 3.9 or newer (macOS already has it: run `python3 --version`).
+Needs Python 3.9 or newer (macOS already has it: run `python3 --version`). Nothing to download.
+
+**Fastest, no install** (from the project folder):
 
 ```bash
-git clone https://github.com/apexxx01/kosh.git
-cd kosh
-python3 -m venv .venv && source .venv/bin/activate
-pip install .                     # gives you the `kosh` command (no dependencies to download)
-kosh serve                        # opens the app on the bundled demo notes
-kosh serve ~/Documents/notes      # ...or on your own folder
+PYTHONPATH=src python3 -m kosh serve          # the bundled demo notes
+PYTHONPATH=src python3 -m kosh serve ~/notes  # ...or your own folder
 ```
 
-Rather not install anything? From the cloned folder: `PYTHONPATH=src python3 -m kosh serve`
+**Or install the `kosh` command** (in a virtual environment, as macOS's Homebrew Python requires):
 
-The app opens at http://127.0.0.1:8765 (if that port is busy it picks the next free one). Press `?` in the app for keyboard shortcuts.
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install .
+kosh serve
+```
+
+You should see `Kosh is running at http://127.0.0.1:8765/` and a browser tab with a search box over a student's semester folder (if 8765 is busy it picks the next free port). Type `recursion`, click **Why this rank?** on the first result, press `?` for shortcuts, and `Ctrl+C` in the terminal to stop. Your files are only ever read, never changed.
 
 ## Try it in 60 seconds
 
@@ -44,9 +48,19 @@ Query syntax: `"exact phrase"`, `-exclude`, `invoice OR bill`, `recur*`, `type:e
 
 - **Reading**: every file goes through a safe reader (never opens pipes, caps size, sniffs disguised binaries, decodes UTF-8 / UTF-16 / Windows-1252). Extractors turn `.txt .md .eml .mbox .docx .html` (and 30 more text formats) into searchable text.
 - **Indexing**: words are normalised (Unicode, case, accents, light stemming so *searching* finds *search*) and stored with their positions.
-- **Ranking**: BM25. Rare words count more, repeats count less and less, long files don't win just by being long. Words in the file name or title count double; files containing all your words, close together or as an exact phrase, get a bonus. Every result has a "Why this rank?" receipt showing the arithmetic.
+- **Ranking**: BM25 (the same family of formula as Elasticsearch and Lucene). Rare words count more, repeats count less and less, long files don't win just by being long. Words in the file name or title get extra weight; files containing all your words, close together or as an exact phrase, get a bonus. Every result has a "Why this rank?" receipt showing the arithmetic.
+- **Measured relevance**: `PYTHONPATH=src python3 -m kosh.relevance` runs a hand-judged set of queries over the demo folder and reports how often the expected file comes first. It's our own test set, used as a regression guard; the number is in `receipts.json`.
 - **Previews**: the densest window of your words, trimmed to whole words, with line numbers.
-- **Plugins**: sources, extractors, rankers and stores live in registries, so a new file format or ranking model is one decorated function.
+- **Plug-ins**: sources, file extractors, rankers and index stores are looked up by name in registries. Add one without touching the engine:
+
+  ```bash
+  kosh serve ~/notes --plugin examples/plugins/rtf_extractor.py   # adds Rich Text (.rtf) files
+  kosh search ~/notes "client memo" --plugin my_ranker.py --ranker my_ranker
+  ```
+
+  A plug-in is a normal Python file, so it runs with your permissions; it is only loaded when you name it.
+- **PDF**: the core is standard library only. PDF text needs one optional package: `pip install ".[pdf]"`. Without it, PDFs are listed in the Health Report as needing the plug-in, never silently ignored.
+- **Scale**: `kosh bench` generates synthetic notes and measures indexing, search latency and memory; results go to `receipts.json`. The index is held in memory (about 1.2 GB for 50,000 short notes), so a disk-backed store is the next step for bigger folders.
 
 ## Tests
 

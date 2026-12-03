@@ -39,7 +39,7 @@ function sProblem() {
   const s = el("section", "slide");
   add(s, el("div", "kicker", "The problem"),
     add(el("div", "hero-num"), "62%"),
-    el("h2", null, "of workers say they spend too much time searching for information."),
+    el("h2", null, "of workers say they struggle with too much time spent searching for information."),
     el("p", "lead", "Notes, mail, downloads, a thesis folder called final_FINAL_v3. The file is on your laptop. Finding it is the hard part."),
     src("Microsoft Work Trend Index 2023, “Will AI Fix Work?”, survey of 31,000 people in 31 countries.",
       "https://www.microsoft.com/en-us/worklab/work-trend-index/will-ai-fix-work"));
@@ -104,8 +104,9 @@ function sChaos() {
   add(s, el("div", "kicker", "Real folders are messy"));
   const c = D.receipts && D.receipts.chaos;
   if (!c) return add(s, el("h2", null, "Messy files never crash it."), el("p", "missing", "Run `kosh bench` to fill in the measured numbers."));
-  add(s, el("h2", null, `We built a folder of ${c.entries} nasty files. ${c.crashes === 0 ? "Zero crashes." : c.crashes + " crashes."}`),
-    el("p", "lead", "Empty files, binaries named .txt, Windows-1252 and UTF-16 text, a 12 MB monster, a named pipe that hangs naive readers, symlink loops, locked files. Each one is explained in plain English in the Health Report."));
+  const awkward = c.entries - (c.counts.indexed || 0);
+  add(s, el("h2", null, `We built a test folder of ${c.entries} entries, ${awkward} of them awkward on purpose. ${c.crashes === 0 ? "Zero crashes." : c.crashes + " crashes."}`),
+    el("p", "lead", "Empty files, a binary named .txt, Windows-1252 and UTF-16 text, a 12 MB file, a named pipe that hangs naive readers, a symlink loop, a locked file, OS junk. Each one is explained in plain English in the Health Report."));
   const tiles = el("div", "tiles");
   const label = { indexed: "searchable", warning: "searchable, with a note", empty: "empty, reported", skipped: "unreadable, explained", ignored: "system files, ignored" };
   for (const k of ["indexed", "warning", "empty", "skipped", "ignored"]) {
@@ -124,10 +125,12 @@ function sHow() {
     .forEach((t, i) => { if (i) pipe.appendChild(el("span", "arr", "→")); pipe.appendChild(el("span", "step", t)); });
   add(s, el("div", "kicker", "How it works"), el("h2", null, "A real search engine, built from scratch. No libraries, no cloud."), pipe,
     add(el("ul"),
-      el("li", null, "Ranking: BM25, the formula behind Elasticsearch and Lucene. Rare words count more; long files don't win just by being long."),
-      el("li", null, "Exact phrases and words close together score higher; the title and file name count double."),
+      el("li", null, "Ranking: BM25, the same family of formula as Elasticsearch and Lucene. Rare words count more; long files don't win just by being long."),
+      el("li", null, "Exact phrases and words close together score higher; words in the title and file name get extra weight."),
       el("li", null, "Every result has a receipt: the exact arithmetic behind its rank. Nothing is a black box."),
       el("li", null, "Typos are fixed with an edit-distance index; an honest “no matches” when there are none.")));
+  const rel = D.receipts && D.receipts.relevance;
+  if (rel) add(s, el("p", "src", `Measured, not eyeballed: on ${rel.queries} hand-judged queries over the demo folder, the expected file comes first ${rel.hit_at_1} times (MRR ${rel.mrr}). Our own test set; a regression guard, not an industry benchmark.`));
   return s;
 }
 
@@ -138,7 +141,7 @@ function sScale() {
   if (!sc || !sc.length) return add(s, el("h2", null, "Scale Lab"), el("p", "missing", "Run `kosh bench` to measure."));
   const big = sc[sc.length - 1];
   add(s, add(el("div", "hero-num"), fmt(big.p50_ms, 0), el("small", null, "ms")),
-    el("h2", null, `typical search across ${fmt(big.docs)} notes, on a laptop, in plain Python.`));
+    el("h2", null, `typical search across ${fmt(big.docs)} synthetic ~${fmt(big.avg_words)}-word notes, on a laptop, in plain Python.`));
   const t = el("table", "deck-table");
   const head = add(el("tr"), el("th", null, "Notes"), el("th", "num", "Index once"), el("th", "num", "Typical search"), el("th", "num", "Slowest 5%"), el("th", "num", "Re-open (saved index)"), el("th", "num", "One file edited"), el("th", "num", "Memory"));
   t.appendChild(head);
@@ -146,7 +149,8 @@ function sScale() {
     t.appendChild(add(el("tr"), el("td", null, fmt(r.docs)), el("td", "num", secs(r.index_seconds)), el("td", "num", fmt(r.p50_ms, 1) + " ms"),
       el("td", "num", fmt(r.p95_ms, 1) + " ms"), el("td", "num", secs(r.warm_start_seconds)), el("td", "num", secs(r.incremental_seconds)), el("td", "num", fmt(r.peak_rss_mb) + " MB")));
   }
-  add(s, t, el("p", "src", `Measured with kosh bench on ${D.receipts.machine.cpu}, ${D.receipts.machine.memory_gb} GB, Python ${D.receipts.machine.python}, commit ${D.receipts.commit}, ${D.receipts.generated_at}. ${big.queries} queries per size. ${D.receipts.note}`));
+  add(s, t, el("p", "lead", `The honest limit: the index lives in memory, so ${fmt(big.docs)} notes need about ${fmt(big.peak_rss_mb / 1024, 1)} GB of RAM. A disk-backed store (SQLite) is the next plug-in for bigger folders.`),
+    el("p", "src", `Measured with kosh bench on ${D.receipts.machine.cpu}, ${D.receipts.machine.memory_gb} GB, Python ${D.receipts.machine.python}, commit ${D.receipts.commit}, ${D.receipts.generated_at}. ${big.queries} queries per size. ${D.receipts.note}`));
   return s;
 }
 
@@ -164,10 +168,11 @@ function sGrow() {
       const g = groups.get(p.label) || { label: p.label, status: p.status, n: 0 };
       g.n += 1; groups.set(p.label, g);
     }
-    for (const g of groups.values()) row.appendChild(el("span", "chip " + (g.status === "roadmap" ? "roadmap" : "live"), g.n > 1 ? `${g.label} (${g.n} types)` : g.label));
+    for (const g of groups.values()) row.appendChild(el("span", "chip " + (g.status === "live" ? "live" : "roadmap"), g.n > 1 ? `${g.label} (${g.n} types)` : g.label));
     s.appendChild(row);
   }
-  add(s, el("p", "src", "● works today   ○ roadmap slot, already registered in the code (shown as a stub, not demoed). Read live from this running app."));
+  add(s, el("p", "lead", "Try it: kosh serve --plugin examples/plugins/rtf_extractor.py adds Rich Text files in 30 lines, without touching the engine. Rankers and index stores plug in the same way."),
+    el("p", "src", "● works today   ○ optional or roadmap: registered in the code but not built in (shown, not demoed). Read live from this running app."));
   return s;
 }
 
@@ -177,13 +182,14 @@ function sWho() {
     el("h2", null, "Students use it free. Professionals with confidential folders pay."),
     add(el("div", "grid2"),
       add(el("div"), el("h3", null, "Why now"), add(el("ul"),
-        el("li", null, "Cloud AI search means uploading your files. Many firms now refuse: Samsung restricted staff use of generative AI after engineers pasted sensitive code into ChatGPT (Bloomberg, 2 May 2023)."),
-        el("li", null, "27% of organisations had banned GenAI at least temporarily; 48% admitted entering non-public company information into it (Cisco 2024 Data Privacy Benchmark Study)."))),
+        el("li", null, "Cloud AI search means uploading your files. Samsung restricted staff use of generative AI after engineers pasted sensitive code into ChatGPT (Bloomberg, 2 May 2023)."),
+        el("li", null, "In a separate 2024 survey of privacy and security professionals, 27% said their organisation had banned GenAI at least temporarily (Cisco 2024 Data Privacy Benchmark Study)."),
+        el("li", null, "In India, the Digital Personal Data Protection Act 2023 makes firms answerable for where client data goes."))),
       add(el("div"), el("h3", null, "Plan"), add(el("ul"),
         el("li", null, "Free: students and personal use. The funnel."),
-        el("li", null, "Pro ₹499/month: CAs, lawyers, consultants. Client folders that must never leave the laptop."),
-        el("li", null, "Team ₹1,500/user/month: shared office folders, admin controls.")))),
-    el("p", "src", "Pricing is our plan, not traction: no paying customers yet. Sources: Bloomberg (2 May 2023); Cisco 2024 Data Privacy Benchmark Study."));
+        el("li", null, "Pro, starting hypothesis ₹3,999/year: CAs, lawyers, consultants whose client folders must never leave the laptop. One billable hour saved a month pays for it."),
+        el("li", null, "Later: a team edition for shared office folders.")))),
+    el("p", "src", "Pricing is a hypothesis to test in pilots, not traction: no paying customers yet. Sources: Bloomberg (2 May 2023); Cisco 2024 Data Privacy Benchmark Study; DPDP Act 2023 (Government of India)."));
   return s;
 }
 
@@ -192,9 +198,11 @@ function sCompete() {
   add(s, el("div", "kicker", "Alternatives"), el("h2", null, `Why not just use what's already there?`));
   const Y = ["yes", "✓"], N = ["no", "✗"], P = ["part", "partly"];
   const rows = [
-    ["Spotlight / Windows Search", Y, P, N, N, P],
+    ["Spotlight / Windows Search", P, P, N, N, P],
+    ["Desktop search tools (dtSearch, DocFetcher, Recoll)", Y, Y, P, P, Y],
     ["Cloud AI search (Copilot, Glean…)", N, Y, P, N, Y],
-    ["grep / find in files", Y, N, N, N, N],
+    ["Local AI chat over files (GPT4All LocalDocs, AnythingLLM)", Y, Y, P, N, P],
+    ["grep / find in files", Y, N, N, N, P],
     [D.meta.name, Y, Y, Y, Y, Y],
   ];
   const t = el("table", "deck-table");
@@ -205,8 +213,8 @@ function sCompete() {
     for (const [cls, txt] of r.slice(1)) tr.appendChild(el("td", cls, txt));
     t.appendChild(tr);
   }
-  add(s, t, el("p", "lead", "“Why won't Apple or Microsoft just do this?” Their search is built for finding a file by name in a second, not for explaining relevance or surviving a messy client folder. Ours is built for the person who has to trust the answer."),
-    el("p", "src", "Our own comparison of default behaviour; “partly” means some cases, not all."));
+  add(s, t, el("p", "lead", "Where we lose today: no built-in PDF or scanned-document reading (PDF needs one optional package; OCR is on the roadmap) and no meaning-based search. Where we win: every rank is explained, the same query gives the same answer, and there is no network code at all, so “nothing was uploaded” is checkable, not a promise."),
+    el("p", "src", "Our own reading of each tool's default behaviour, not a lab test; “partly” means some cases, not all. Corrections welcome."));
   return s;
 }
 
@@ -223,13 +231,13 @@ function sAsk() {
         last ? el("li", null, `${fmt(last.docs)} notes: ${fmt(last.p50_ms)} ms typical search.`) : null,
         el("li", null, "Standard library only: nothing to install, nothing phones home."))),
       add(el("div"), el("h3", null, "The ask"), add(el("ul"),
-        el("li", null, "3 pilot firms (CA or law) to run it on a real client folder for 30 days"),
+        el("li", null, "3 pilot firms (CA or law): 30 days on a real client folder; success = a partner says they would pay"),
         el("li", null, "A mentor who has sold software to small firms"),
         el("li", null, "An incubator slot to turn the pilots into a product")),
         el("h3", null, "Next"), add(el("ul"),
-          el("li", null, "Disk-backed index (SQLite) for million-file folders"),
-          el("li", null, "Connectors: Gmail, Google Drive, Notion, OneDrive"),
-          el("li", null, "On-device semantic re-ranking, synonyms, PDF built in")))),
+          el("li", null, "PDF built in, then on-device OCR for scans: what pilot firms need first"),
+          el("li", null, "Disk-backed index (SQLite) for folders beyond ~50k files"),
+          el("li", null, "Connectors (Gmail, Drive), synonyms, optional on-device semantic re-ranking")))),
     el("p", "lead", D.meta.tagline));
   return s;
 }
