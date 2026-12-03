@@ -38,6 +38,7 @@ REASONS: Dict[str, str] = {
     "corrupt": "Damaged file; it couldn't be parsed.",
     "plugin_missing": "Needs an optional plugin that isn't installed.",
     "read_error": "The operating system reported an error while reading it.",
+    "reader_failed": "The reader for this file type failed on it (a bug in that reader or plug-in). The other files are fine.",
     "too_many_files": "Folder limit reached; this file was not scanned.",
     "too_deep": f"Nested too deeply; {APP_NAME} stopped descending here.",
     "hidden": "Hidden file or folder (name starts with a dot).",
@@ -46,6 +47,8 @@ REASONS: Dict[str, str] = {
     "duplicate": "Same file as one already indexed (reached through a shortcut).",
     "outside_folder": "Shortcut (symlink) to a file outside this folder; not followed, so search stays inside the folder you chose.",
     "partial": "Partly damaged: the readable parts were indexed, the rest was skipped.",
+    "encrypted": "Password-protected or encrypted PDF; it can't be read without the password.",
+    "no_text_layer": "Scanned PDF: the pages are pictures with no text layer. Searching it needs OCR (on the roadmap).",
     "dir_symlink": "Shortcut to a folder; not followed, so loops can't trap the scan.",
 }
 

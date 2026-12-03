@@ -213,7 +213,7 @@ function sCompete() {
     for (const [cls, txt] of r.slice(1)) tr.appendChild(el("td", cls, txt));
     t.appendChild(tr);
   }
-  add(s, t, el("p", "lead", "Where we lose today: no built-in PDF or scanned-document reading (PDF needs one optional package; OCR is on the roadmap) and no meaning-based search. Where we win: every rank is explained, the same query gives the same answer, and there is no network code at all, so “nothing was uploaded” is checkable, not a promise."),
+  add(s, t, el("p", "lead", "Where we lose today: no reading of scanned pages yet (text PDFs are built in; OCR is on the roadmap) and no meaning-based search. Where we win: every rank is explained, the same query gives the same answer, and there is no network code at all, so “nothing was uploaded” is checkable, not a promise."),
     el("p", "src", "Our own reading of each tool's default behaviour, not a lab test; “partly” means some cases, not all. Corrections welcome."));
   return s;
 }
@@ -235,7 +235,7 @@ function sAsk() {
         el("li", null, "A mentor who has sold software to small firms"),
         el("li", null, "An incubator slot to turn the pilots into a product")),
         el("h3", null, "Next"), add(el("ul"),
-          el("li", null, "PDF built in, then on-device OCR for scans: what pilot firms need first"),
+          el("li", null, "On-device OCR for scanned PDFs: what pilot firms need first"),
           el("li", null, "Disk-backed index (SQLite) for folders beyond ~50k files"),
           el("li", null, "Connectors (Gmail, Drive), synonyms, optional on-device semantic re-ranking")))),
     el("p", "lead", D.meta.tagline));

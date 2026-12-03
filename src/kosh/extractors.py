@@ -56,39 +56,6 @@ def extract_unknown(path: str, raw: RawFile) -> List[ExtractedDoc]:
     return docs
 
 
-def _has(module: str) -> bool:
-    import importlib.util
-    return importlib.util.find_spec(module) is not None
-
-
-@extractors.register(".pdf", label="PDF (needs the optional pypdf package)", kind="doc",
-                     status="live" if _has("pypdf") else "optional")
-def extract_pdf(path: str, raw: RawFile) -> List[ExtractedDoc]:
-    try:
-        import io
-
-        from pypdf import PdfReader  # type: ignore
-    except ImportError:
-        raise Skip(SKIPPED, "plugin_missing", "PDF support not installed (pip install pypdf)")
-    try:
-        reader = PdfReader(io.BytesIO(raw.data))
-        pages = [(p.extract_text() or "") for p in reader.pages]
-    except Exception as e:  # pypdf raises many types on damaged files
-        raise Skip(SKIPPED, "corrupt", "PDF could not be parsed: " + type(e).__name__)
-    text = "\n\n".join(pages).strip()
-    if not text:
-        raise Skip(SKIPPED, "unsupported", "PDF has no text layer (scanned image?)")
-    return [ExtractedDoc(text=text, title=first_line(text), kind="doc")]
-
-
-def pdf_available() -> bool:
-    try:
-        import pypdf  # type: ignore  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
 def get_extractor(path: str):
     ext = os.path.splitext(path)[1].lower()
     fn = extractors.get(ext) if ext else None
@@ -98,3 +65,4 @@ def get_extractor(path: str):
 # Format plugins register themselves on import.
 from . import ext_email  # noqa: E402,F401
 from . import ext_office  # noqa: E402,F401
+from . import ext_pdf  # noqa: E402,F401
