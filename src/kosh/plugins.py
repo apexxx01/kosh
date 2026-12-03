@@ -36,7 +36,7 @@ def load_plugin(path: str):
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
-    except Exception as e:  # a broken plug-in must not take the app down with a traceback
+    except (Exception, SystemExit) as e:  # a broken plug-in must not take the app down with a traceback
         sys.modules.pop(name, None)
         raise PluginError(f"Plug-in {os.path.basename(path)} failed to load: {type(e).__name__}: {e}") from None
     return module

@@ -5,7 +5,7 @@ import email
 import email.policy
 import email.utils
 import re
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from .ext_office import html_to_text
 from .model import SKIPPED, ExtractedDoc, Skip
@@ -125,8 +125,23 @@ def _timestamp(date_header: str) -> Optional[float]:
         return None
 
 
+MAX_HEADER_LINE = 16 * 1024   # Python's header parser slows down sharply on giant header lines
+
+
+def _cap_headers(data: bytes) -> Tuple[bytes, bool]:
+    """Shorten absurdly long header lines (a 3 MB Subject took a minute to parse)."""
+    m = re.search(rb"\r?\n\r?\n", data)
+    end = m.start() if m else len(data)
+    head = data[:end]
+    if len(head) <= MAX_HEADER_LINE or all(len(l) <= MAX_HEADER_LINE for l in head.split(b"\n")):
+        return data, False
+    lines = [l[:MAX_HEADER_LINE] for l in head.split(b"\n")]
+    return b"\n".join(lines) + data[end:], True
+
+
 def _parse_message(data: bytes) -> ExtractedDoc:
     """One RFC 822 message -> ExtractedDoc. Raises _NotAnEmail if it has no headers."""
+    data, capped = _cap_headers(data)
     msg = email.message_from_bytes(data, policy=email.policy.default)
     if not msg.keys():
         raise _NotAnEmail("no headers")
@@ -143,6 +158,7 @@ def _parse_message(data: bytes) -> ExtractedDoc:
         kind="email",
         date=_timestamp(date),
         meta=meta,
+        warnings=[("partial", "a header line over 16 KB was shortened")] if capped else [],
     )
 
 

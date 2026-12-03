@@ -15,12 +15,32 @@ from typing import Iterator, List, NamedTuple, Optional
 # Order matters: e-mail addresses and decimal numbers must win over plain words,
 # and CJK characters become one token each (no spaces between words there).
 _CJK = "぀-ヿ㐀-䶿一-鿿가-힯豈-﫿"
+
+
+def _mark_class() -> str:
+    """Every combining mark in the Basic Multilingual Plane, as a regex class body.
+
+    Python's \\w does not match combining marks, so without this Hindi, Marathi, Tamil and
+    Thai words split at every vowel sign, and decomposed accents (macOS file names, some
+    PDFs: "cre" + a combining grave + "me") cut a word in two."""
+    ranges = []
+    for cp in range(0x300, 0x10000):
+        if unicodedata.category(chr(cp)) in ("Mn", "Mc", "Me"):
+            if ranges and ranges[-1][1] == cp - 1:
+                ranges[-1][1] = cp
+            else:
+                ranges.append([cp, cp])
+    return "".join(re.escape(chr(a)) + ("" if a == b else "-" + re.escape(chr(b))) for a, b in ranges)
+
+
+_MARKS = _mark_class()
+_WORD = r"(?:[^\W" + _CJK + r"]|[" + _MARKS + r"])+"
 TOKEN_RE = re.compile(
     r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"          # e-mail address
     r"|\d+(?:[.,:/-]\d+)+"                    # 3.14, 1,200, 10:30, 2024-01-05
     r"|(?<![\w+#])[A-Za-z]{1,2}(?:\+\+|#)(?![\w+#])"  # C++, C#, F#: languages people search for
     r"|[" + _CJK + r"]"                       # one CJK character
-    r"|[^\W" + _CJK + r"]+(?:['’][^\W" + _CJK + r"]+)*",  # words, don't, O'Neil
+    r"|" + _WORD + r"(?:['’]" + _WORD + r")*",  # words (combining marks kept inside), don't, O'Neil
     re.UNICODE,
 )
 

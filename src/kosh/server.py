@@ -24,7 +24,7 @@ from typing import Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
 from . import APP_NAME, APP_SLUG, TAGLINE, __version__
-from .engine import Engine, RootError, default_index_dir
+from .engine import Cancelled, Engine, RootError, default_index_dir
 from .rank import live_rankers
 from .registry import plugin_overview
 
@@ -82,15 +82,20 @@ class AppState:
             eng = Engine(folder, ranker=self.ranker, include_hidden=self.include_hidden, persist=self.persist)
 
             def progress(n: int, path: str) -> None:
-                self.progress = {"files": n, "current": path}
+                if token == self.build_token:
+                    self.progress = {"files": n, "current": path}
 
-            eng.refresh(progress=progress)
+            eng.refresh(progress=progress, cancelled=lambda: token != self.build_token)
+        except Cancelled:
+            return  # the user picked another folder; that build owns the state now
         except RootError as e:
             with self.lock:
                 if token == self.build_token:
                     self.state, self.error = ("error", str(e)) if self.engine is None else ("ready", str(e))
             return
-        except Exception as e:  # never let a build crash the server
+        except KeyboardInterrupt:
+            raise
+        except BaseException as e:  # never let a build crash the server or sit in "building" forever
             with self.lock:
                 if token == self.build_token:
                     self.state, self.error = "error", f"Indexing failed unexpectedly ({type(e).__name__})."
@@ -328,7 +333,11 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
                 eng = self._engine()
                 if eng is None:
                     return
-                return self._json(eng.refresh())
+                try:
+                    return self._json(eng.refresh())
+                except RootError as e:
+                    app.error, app.missing = str(e), True
+                    return self._err(409, str(e))
             if path == "/api/reveal":
                 eng = self._engine()
                 if eng is None:

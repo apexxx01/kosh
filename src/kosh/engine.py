@@ -49,6 +49,10 @@ PHASE2_TOP = 200
 VIEWER_MAX_CHARS = 1_500_000
 
 
+class Cancelled(Exception):
+    """A newer request superseded this build."""
+
+
 class RootError(Exception):
     """A folder problem with a friendly, actionable message (never a traceback)."""
 
@@ -100,6 +104,8 @@ class Engine:
     def _check_root(root: str) -> str:
         if root is None or not str(root).strip():
             raise RootError("No folder given. Pass a folder path, for example: kosh serve ~/Documents/notes")
+        if "\x00" in str(root):
+            raise RootError("That folder path contains an invalid (null) character.")
         path = os.path.abspath(os.path.expanduser(str(root).strip().strip('"').strip("'")))
         if not os.path.exists(path):
             if os.path.islink(path):
@@ -204,8 +210,12 @@ class Engine:
                     pass
 
     # ================================================================ indexing
-    def refresh(self, progress: Optional[Callable[[int, str], None]] = None, save: bool = True) -> Dict[str, object]:
-        """Scan the source; (re)index only new or changed files; drop deleted ones."""
+    def refresh(self, progress: Optional[Callable[[int, str], None]] = None, save: bool = True,
+                cancelled: Optional[Callable[[], bool]] = None) -> Dict[str, object]:
+        """Scan the source; (re)index only new or changed files; drop deleted ones.
+
+        cancelled: checked every 50 files; when it returns True the scan stops with Cancelled
+        (used when the user switches folder mid-build, so the old build stops burning CPU)."""
         if not os.path.exists(self.root):
             self.root_missing = True
             raise RootError(f"The folder {self.root} was moved or deleted. Results shown are from the last "
@@ -218,6 +228,8 @@ class Engine:
         links: List[Entry] = []
         for entry in self._source():
             n += 1
+            if cancelled is not None and n % 50 == 0 and cancelled():
+                raise Cancelled()
             if progress and n % 200 == 0:
                 progress(n, entry.rel_path)
             rel = entry.rel_path
@@ -358,8 +370,13 @@ class Engine:
             return FileOutcome(rel, s.status, s.code, s.detail, size), []
         except MemoryError:
             return FileOutcome(rel, SKIPPED, "read_error", "not enough memory to read this file", size), []
-        except Exception as e:  # a bug in a plugin must never take the app down
-            return FileOutcome(rel, SKIPPED, "read_error", f"unexpected {type(e).__name__} while reading", size), []
+        except OSError as e:
+            return FileOutcome(rel, SKIPPED, "read_error", e.strerror or type(e).__name__, size), []
+        except KeyboardInterrupt:
+            raise
+        except BaseException as e:  # a bug in a reader (even sys.exit in a plug-in) must never stop the build
+            return FileOutcome(rel, SKIPPED, "reader_failed", f"{type(e).__name__} in the {ext or 'plain'} reader",
+                               size), []
 
     def _index_doc(self, edoc: ExtractedDoc, base: dict) -> int:
         text = edoc.text
@@ -835,6 +852,9 @@ def _validate(store: MemoryStore, files: dict) -> None:
             raise ValueError(f"bad document record {d}")
         if not isinstance(store.texts.get(d), str):
             raise ValueError(f"missing text for document {d}")
+        cps = store.checkpoints.get(d, [])
+        if not isinstance(cps, list) or any(type(c) is not int for c in cps):
+            raise ValueError(f"bad checkpoints for document {d}")
     ids = set(store.meta)
     for table in (store.postings, store.titles):
         for term, plist in table.items():

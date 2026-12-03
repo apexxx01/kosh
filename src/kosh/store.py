@@ -18,7 +18,7 @@ from typing import Dict, Iterable, List, Optional
 
 from .registry import stores
 
-FORMAT_VERSION = 4
+FORMAT_VERSION = 5   # 5: tokens keep combining marks (Indic scripts, decomposed accents)
 
 
 @stores.register("memory", label="In-memory positional index (JSON on disk)")

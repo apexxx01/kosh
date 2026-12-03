@@ -22,6 +22,7 @@ WINDOW_WORDS = 24
 CONTEXT_WORDS = 7
 MAX_SNIPPET_CHARS = 220
 
+MAX_HITS = 5000          # snippet windows are chosen from at most this many matches
 
 def checkpoints_for(text: str) -> List[int]:
     """Char offset of word 0, 128, 256, ... (computed once at index time)."""
@@ -78,9 +79,12 @@ def _tokens_between(text: str, checkpoints: List[int], lo: int, hi: int):
 def make_snippets(text: str, checkpoints: List[int], hits: Sequence[Tuple[int, int]],
                   is_match: Callable[[str], bool], max_snippets: int = 3) -> Dict[str, object]:
     """hits: (word position, query-group index) for every matched occurrence in the body."""
+    total = len(hits)
     hits = sorted(hits)
     if not hits:
         return {"snippets": [_lead(text)], "more": 0}
+    if total > MAX_HITS:   # a file that repeats one word a million times: pick windows from the first part
+        hits = hits[:MAX_HITS]
     windows = _best_windows(hits, max_snippets)
     windows.sort()
     snippets = []
@@ -110,7 +114,7 @@ def make_snippets(text: str, checkpoints: List[int], hits: Sequence[Tuple[int, i
             "line": text.count("\n", 0, first_match) + 1,  # line of the first match
             "distinct": distinct,
         })
-    return {"snippets": snippets or [_lead(text)], "more": max(0, len(hits) - shown)}
+    return {"snippets": snippets or [_lead(text)], "more": max(0, total - shown)}
 
 
 def _snap(text: str, s: int, e: int) -> Tuple[int, int]:

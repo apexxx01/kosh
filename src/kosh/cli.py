@@ -145,7 +145,13 @@ def cmd_doctor(args) -> int:
     return 0
 
 
+def _check_ranker(name: str) -> None:
+    from .rank import get_ranker
+    get_ranker(name)   # ValueError listing the live rankers, before any work starts
+
+
 def cmd_serve(args) -> int:
+    _check_ranker(args.ranker)
     from .server import serve
     folder = args.folder or DEMO_DIR
     return serve(folder, port=args.port, open_browser=not args.no_open, ranker=args.ranker,
@@ -162,6 +168,14 @@ def cmd_chaos(args) -> int:
 
 
 def cmd_bench(args) -> int:
+    try:
+        sizes = [int(x) for x in str(args.sizes).split(",") if x.strip()]
+    except ValueError:
+        raise ValueError(f"--sizes takes whole numbers separated by commas, e.g. 1000,10000 (got {args.sizes!r})")
+    if not sizes or any(n < 1 or n > 1_000_000 for n in sizes):
+        raise ValueError("--sizes: each size must be between 1 and 1,000,000 notes")
+    if args.queries < 1:
+        raise ValueError("--queries must be at least 1")
     from .bench import main as bench_main
     return bench_main(args)
 
@@ -250,6 +264,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         except OSError:
             pass
         return 0
+    except Exception as e:  # e.g. a plug-in ranker that raises: one clear line, not a traceback
+        if os.environ.get(f"{APP_SLUG.upper()}_DEBUG"):
+            raise
+        sys.stderr.write(f"{APP_NAME}: something went wrong: {type(e).__name__}: {e}\n"
+                         f"(a plug-in, if you loaded one, is the usual cause; set {APP_SLUG.upper()}_DEBUG=1 for details)\n")
+        return 1
 
 
 if __name__ == "__main__":
