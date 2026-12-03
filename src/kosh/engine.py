@@ -164,15 +164,24 @@ class Engine:
         tmp = None
         try:
             os.makedirs(self.index_dir, exist_ok=True)
-            with self.lock:  # serialise a consistent snapshot; the live index may change right after
-                body = json.dumps({"files": self.files, "store": self.store.to_json()}, ensure_ascii=False,
-                                  separators=(",", ":")).encode("utf-8")
-                self._unsaved = False
-            header = json.dumps({"root": self.root, "settings": self._settings_sig(),
-                                 "sha256": hashlib.sha256(body).hexdigest()}, ensure_ascii=False).encode("utf-8")
             fd, tmp = tempfile.mkstemp(dir=self.index_dir, prefix=".tmp-", suffix=".json")
+            placeholder = "0" * 64
+            header = json.dumps({"root": self.root, "settings": self._settings_sig(), "sha256": placeholder},
+                                ensure_ascii=False).encode("utf-8")
+            digest = hashlib.sha256()
             with os.fdopen(fd, "wb") as f:
-                f.write(header + b"\n" + body)
+                f.write(header + b"\n")
+
+                def write(chunk: str) -> None:
+                    b = chunk.encode("utf-8")
+                    digest.update(b)
+                    f.write(b)
+
+                with self.lock:  # a consistent snapshot; streamed so a big index isn't copied in memory
+                    _stream_json(write, {"files": self.files, "store": self.store.to_json()})
+                    self._unsaved = False
+                f.seek(header.rindex(placeholder.encode()))  # sha256 is the last key
+                f.write(digest.hexdigest().encode())
             os.replace(tmp, path)   # atomic: a crash mid-write never leaves a half index
             tmp = None
             self.persist_error = None
@@ -752,6 +761,32 @@ class Engine:
                     "generation": self.generation, "index_file": self._cache_path() if self.persist else None,
                     "root_missing": self.root_missing,
                     "persist_error": self.persist_error}
+
+
+def _stream_json(write: Callable[[str], None], obj, depth: int = 0) -> None:
+    """json.dumps(obj), written in pieces: the top three levels of dicts are walked item by item
+    (keys become strings, as json does), so saving a 50,000-note index never builds one giant string."""
+    if isinstance(obj, dict) and depth <= 2:
+        write("{")
+        buf: List[str] = []
+        for i, (k, v) in enumerate(obj.items()):
+            key = json.dumps(k if isinstance(k, str) else str(k), ensure_ascii=False)
+            if depth < 2 and isinstance(v, dict):
+                if buf:
+                    write("".join(buf))
+                    buf = []
+                write(("," if i else "") + key + ":")
+                _stream_json(write, v, depth + 1)
+            else:
+                buf.append(("," if i else "") + key + ":" + json.dumps(v, ensure_ascii=False, separators=(",", ":")))
+                if len(buf) >= 2000:
+                    write("".join(buf))
+                    buf = []
+        if buf:
+            write("".join(buf))
+        write("}")
+    else:
+        write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
 
 
 def _settle_heap() -> None:
