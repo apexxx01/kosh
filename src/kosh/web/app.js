@@ -76,6 +76,7 @@ async function boot() {
   applyTheme(localStorage.getItem("kosh-theme"));
   try {
     S.meta = await api("/api/meta");
+    fillRankers(S.meta);
     document.title = S.meta.name + " · " + S.meta.tagline;
     document.querySelectorAll("[data-app-name]").forEach((n) => (n.textContent = S.meta.name));
     document.querySelectorAll("[data-app-tagline]").forEach((n) => (n.textContent = S.meta.tagline));
@@ -97,6 +98,18 @@ async function boot() {
   await pollStatus(true);
   setInterval(pollStatus, 1500);
   $("#q").focus();
+}
+
+function fillRankers(meta) {   // built-in rankers plus any loaded with --plugin
+  const sel = $("#ranker");
+  const live = ((meta && meta.plugins && meta.plugins.rankers) || []).filter((r) => r.status !== "roadmap");
+  if (!live.length) return;
+  sel.textContent = "";
+  for (const r of live) {
+    const o = el("option", "", r.name === "bm25" ? "BM25" : r.name === "tfidf" ? "TF-IDF" : r.name);
+    o.value = r.name; o.title = r.label || r.name; sel.appendChild(o);
+  }
+  sel.value = S.ranker;
 }
 
 /* ---------- status / live index ---------- */
@@ -246,11 +259,9 @@ function renderResults(res) {
   renderFacets(res);
   if (res.corrected) {
     const f = document.createDocumentFragment();
-    f.appendChild(document.createTextNode("No results for "));
-    f.appendChild(el("b", "", res.corrected.from));
-    f.appendChild(document.createTextNode(". Showing results for "));
+    f.appendChild(document.createTextNode("Showing results for "));
     f.appendChild(el("b", "", res.corrected.to));
-    f.appendChild(document.createTextNode(". "));
+    f.appendChild(document.createTextNode(" (fixed a word that isn't in any file). "));
     const inst = el("button", "linkish", "Search instead for " + res.corrected.from);
     inst.onclick = () => { S.exactOnce = true; runSearch(true); };
     f.appendChild(inst);
@@ -449,12 +460,12 @@ function toggleReceipt(row, r) {
     if (t.tf_body) where.push(`${t.tf_body}× in text`);
     if (t.tf_title) where.push(`${t.tf_title}× in name/title (counts double)`);
     let via = t.via && t.via !== t.term ? ` via ${t.via}` : "";
-    if (t.exact === false) via += ` (only as “${(t.found_as || []).join("”, “") || "another form"}”, counted ×${t.variant_factor})`;
+    if (t.exact === false) via += ` (only as “${(t.found_as || []).join("”, “") || "another form"}”${t.variant_coverage < 1 ? ", counts as ¼ word for coverage" : ""})`;
     add([[`“${t.term}”${via}`, "", color],
       [`${where.join(" + ")} · rarity ${t.idf.toFixed(2)} (in ${t.df} of ${S.status ? S.status.docs : "?"} docs) · length ×${t.length_factor.toFixed(2)} of average`, ""],
       [t.score.toFixed(2), "num"]]);
   });
-  if (rc.of > 1) add([["Coverage", ""], [`has ${rc.matched} of your ${rc.of} words (a different form counts as half) → ×${rc.coverage.toFixed(2)}`, ""], [rc.base.toFixed(2), "num"]]);
+  if (rc.of > 1) add([["Coverage", ""], [`has ${rc.matched} of your ${rc.of} words (a different form counts as a quarter) → ×${rc.coverage.toFixed(2)}`, ""], [rc.base.toFixed(2), "num"]]);
   rc.bonuses.forEach((b) => add([["Bonus", ""], [b.label, ""], ["+" + b.value.toFixed(2), "num"]]));
   add([["Total", ""], ["", ""], [rc.total.toFixed(2), "num"]], "total");
   box.appendChild(tbl);

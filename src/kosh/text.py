@@ -18,6 +18,7 @@ _CJK = "぀-ヿ㐀-䶿一-鿿가-힯豈-﫿"
 TOKEN_RE = re.compile(
     r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"          # e-mail address
     r"|\d+(?:[.,:/-]\d+)+"                    # 3.14, 1,200, 10:30, 2024-01-05
+    r"|(?<![\w+#])[A-Za-z]{1,2}(?:\+\+|#)(?![\w+#])"  # C++, C#, F#: languages people search for
     r"|[" + _CJK + r"]"                       # one CJK character
     r"|[^\W" + _CJK + r"]+(?:['’][^\W" + _CJK + r"]+)*",  # words, don't, O'Neil
     re.UNICODE,

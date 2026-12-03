@@ -29,7 +29,8 @@ from .query import Group, Phrase, Query, Term, parse
 from .rank import get_ranker
 from .reader import DEFAULT_MAX_BYTES, read_bytes
 from .snippets import CHECKPOINT_EVERY, highlight_all, make_snippets
-from .sources import Entry, FileSource, FolderSource
+from .registry import sources, stores
+from .sources import Entry
 from .spell import Speller
 from .store import FORMAT_VERSION, MemoryStore
 from .text import content_tokens, is_stop, tokenize
@@ -40,8 +41,10 @@ PHRASE_WEIGHT = 0.25     # +25% when they appear in exactly your order...
 PHRASE_EXTRA = 0.05      # ...+5% for each further occurrence
 PHRASE_EXTRA_CAP = 5     # (capped at +50% in total)
 COVERAGE_POWER = 1.5     # matched 1 of 2 words -> x0.35
-VARIANT_FACTOR = 0.6     # 'meet' when you typed 'meeting': still found, counted x0.6...
-VARIANT_COVERAGE = 0.5   # ...and as half a word when checking 'did the file have all my words?'
+# 'meet' when you typed 'meeting': with one search word it counts fully (stemming is the point);
+# with several words it counts as a quarter of a word when checking 'did the file have all my words?'
+VARIANT_COVERAGE = 0.25
+VARIANT_FACTOR = 0.85    # and the exact form you typed is mildly preferred over other forms
 PHASE2_TOP = 200
 VIEWER_MAX_CHARS = 1_500_000
 
@@ -68,8 +71,9 @@ class Unit:
 class Engine:
     def __init__(self, root: str, ranker: str = "bm25", max_bytes: int = DEFAULT_MAX_BYTES,
                  include_hidden: bool = False, index_dir: Optional[str] = None, persist: bool = True,
-                 max_files: int = 200_000) -> None:
+                 max_files: int = 200_000, store: str = "memory") -> None:
         self.root = self._check_root(root)
+        self.store_cls = _live(stores, store, "index store")
         self.ranker_name = ranker
         self.ranker = get_ranker(ranker)
         self.max_bytes = max_bytes
@@ -78,7 +82,7 @@ class Engine:
         self.persist = persist
         self.index_dir = index_dir or default_index_dir()
         self.lock = threading.RLock()
-        self.store = MemoryStore()
+        self.store = self.store_cls()
         self.files: Dict[str, dict] = {}         # rel path -> {key, outcome, docs}
         self.notes: List[str] = []               # engine-level notices (cache rebuilt, not saved...)
         self.persist_error: Optional[str] = None
@@ -117,8 +121,9 @@ class Engine:
 
     def _source(self):
         if os.path.isdir(self.root):
-            return FolderSource(self.root, include_hidden=self.include_hidden, max_files=self.max_files)
-        return FileSource(self.root)
+            return _live(sources, "folder", "source")(self.root, include_hidden=self.include_hidden,
+                                                       max_files=self.max_files)
+        return _live(sources, "file", "source")(self.root)
 
     # ================================================================ cache
     def _cache_path(self) -> str:
@@ -144,14 +149,14 @@ class Engine:
             if hashlib.sha256(body).hexdigest() != header.get("sha256"):
                 raise ValueError("checksum mismatch")
             data = json.loads(body.decode("utf-8"))
-            store = MemoryStore.from_json(data["store"])
+            store = self.store_cls.from_json(data["store"])
             files = data["files"]
             _validate(store, files)
             self.store, self.files = store, files
             self._loaded_from_cache = True
         except Exception as e:  # never trust the cache more than the files themselves
             self.notes.append(f"Saved index was unreadable ({type(e).__name__}); rebuilt it from scratch.")
-            self.store, self.files = MemoryStore(), {}
+            self.store, self.files = self.store_cls(), {}
             try:
                 os.remove(path)
             except OSError:
@@ -397,7 +402,9 @@ class Engine:
         q = parse(raw if isinstance(raw, str) else "")
         with self.lock:
             out = self._search_locked(q, rk, limit, offset, sort)
-            if correct and out["total"] == 0 and out.get("suggestion"):
+            # A suggestion exists only when some word matches nothing in the whole folder (a typo, most
+            # likely), so search for the fixed words, with a one-click way back to what was typed.
+            if correct and out.get("suggestion"):
                 fixed = self._search_locked(parse(out["suggestion"]), rk, limit, offset, sort)
                 if fixed["total"] > 0:
                     fixed["corrected"] = {"from": raw, "to": out["suggestion"]}
@@ -499,8 +506,13 @@ class Engine:
                               f"so {APP_NAME} ignores them. Add a more specific word.")
             return out
         if q.empty:
-            out["message"] = "Type a word or phrase to search." if not q.raw.strip() else \
-                "Nothing searchable in that query (only punctuation or symbols). Try a word."
+            if not q.raw.strip():
+                out["message"] = "Type a word or phrase to search."
+            elif q.excludes:
+                out["message"] = ("Add a word to search for: a minus word like -" + (getattr(q.excludes[0], "surface", None) or "\"%s\"" % getattr(q.excludes[0], "text", "")) +
+                                  " only removes files from the results.")
+            else:
+                out["message"] = "Nothing searchable in that query (only punctuation or symbols). Try a word."
             return out
 
         groups = self._units(q, rk)
@@ -559,7 +571,7 @@ class Engine:
                 continue
             matched = _matched(row)
             raw_sum = sum(c[0] for c in row if c is not None)
-            cov = (matched / n_groups) ** COVERAGE_POWER if n_groups else 1.0
+            cov = (matched / n_groups) ** COVERAGE_POWER if n_groups > 1 else 1.0
             base.append((raw_sum * cov, d))
 
         out["total"] = len(base)
@@ -647,9 +659,11 @@ class Engine:
                           "df": u.df, "idf": round(u.idf, 4), "tf_part": det["tf_part"],
                           "length_factor": det["length_factor"], "exact": exact,
                           "found_as": [] if exact else self._forms(d, u.stems[0]),
-                          "variant_factor": VARIANT_FACTOR, "score": round(s, 4)})
+                          "variant_coverage": VARIANT_COVERAGE if n_groups > 1 else 1.0,
+                          "variant_factor": VARIANT_FACTOR,
+                          "score": round(s, 4)})
         matched = _matched(row)
-        cov = (matched / n_groups) ** COVERAGE_POWER if n_groups else 1.0
+        cov = (matched / n_groups) ** COVERAGE_POWER if n_groups > 1 else 1.0
         base_score = raw_sum * cov
         bonuses = []
         # closeness: smallest window containing one position from every matched group
@@ -698,7 +712,8 @@ class Engine:
     def _suggest(self, q: Query, groups: List[List[Unit]]) -> Optional[str]:
         fixes: Dict[str, str] = {}
         for g, units in zip(q.groups, groups):
-            if len(g.alts) == 1 and isinstance(g.alts[0], Term) and not g.alts[0].prefix:
+            if len(g.alts) == 1 and isinstance(g.alts[0], Term) and not g.alts[0].prefix \
+                    and g.alts[0].surface.isalpha():   # don't 'fix' c++, ticket numbers or emails
                 if units and units[0].df == 0:
                     if self._speller is None:
                         self._speller = Speller(self.store.surfaces())
@@ -798,6 +813,16 @@ def _settle_heap() -> None:
     gc.collect()
     if hasattr(gc, "freeze"):
         gc.freeze()
+
+
+def _live(registry, name: str, what: str):
+    """Look a plug-in up by name; roadmap placeholders (registered as None) give a clear error."""
+    obj = registry.get(name)
+    if obj is None:
+        known = ", ".join(n for n in registry.names() if registry.get(n) is not None)
+        raise RootError(f"The {what} '{name}' isn't available"
+                        + (" yet (it's on the roadmap)." if name in registry else f". Available: {known}."))
+    return obj
 
 
 def _validate(store: MemoryStore, files: dict) -> None:

@@ -71,8 +71,8 @@ def cmd_search(args) -> int:
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res["total"] else 1
     if res.get("corrected"):
-        print(style.dim(f"No results for '{res['corrected']['from']}'. Showing results for ") +
-              style.bold(res["corrected"]["to"]))
+        print(style.dim("Showing results for ") + style.bold(res["corrected"]["to"]) +
+              style.dim(f" (you typed '{res['corrected']['from']}'; a word wasn't in any file)"))
     for w in res["warnings"]:
         print(style("33", "note: ") + w)
     if res["message"] and not res["results"]:
@@ -85,9 +85,12 @@ def cmd_search(args) -> int:
                     f"ranker {res['ranker']}"))
     for r in res["results"]:
         where = r["path"] + (f"  (email #{r['sub']})" if r.get("sub") else "")
-        bar = "█" * max(1, int(round((r["relevance"] or 0) * 10)))
         print()
-        score = style.dim("score %.2f" % r["score"])
+        if r["relevance"] is None:   # filter-only query (e.g. filename:budget): nothing to score
+            bar, score = "", style.dim("matched by filter")
+        else:
+            bar = "█" * max(1, int(round(r["relevance"] * 10)))
+            score = style.dim("score %.2f" % r["score"])
         print(f"{style.bold(str(r['rank']) + '.')} {style.bold(r['title'][:80])}  {style('36', bar)} {score}")
         print("   " + style.dim(where))
         for sn in r["snippets"][:2]:
@@ -103,7 +106,8 @@ def _print_receipt(rc: dict, style: Style) -> None:
         if not t.get("matched"):
             print(f"     {t['term']:<16} not found                                  = 0")
             continue
-        form = "" if t.get("exact", True) else f" [only as {'/'.join(t.get('found_as') or ['another form'])}: x{t['variant_factor']}]"
+        form = "" if t.get("exact", True) else (f" [only as {'/'.join(t.get('found_as') or ['another form'])}"
+                                                + ("" if t.get("variant_coverage", 1) >= 1 else ": counts 1/4 for coverage") + "]")
         print(f"     {t['term']:<16} found {t['tf_body']}x body + {t['tf_title']}x title, "
               f"rarity {t['idf']:.2f} (in {t['df']} docs){form}  = {t['score']:.2f}")
     if rc.get("of", 1) > 1:
@@ -175,7 +179,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd")
 
     def common(sp):
-        sp.add_argument("--ranker", choices=["bm25", "tfidf"], default="bm25", help="ranking model")
+        sp.add_argument("--ranker", default="bm25", metavar="NAME",
+                        help="ranking model: bm25 (default), tfidf, or one added with --plugin")
+        sp.add_argument("--plugin", action="append", default=[], metavar="FILE.py",
+                        help="load a plug-in (new file type, ranker...); can be repeated")
         sp.add_argument("--hidden", action="store_true", help="also index hidden files and folders")
         sp.add_argument("--no-cache", action="store_true", help="don't read or write the on-disk index")
 
@@ -224,6 +231,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
     from .engine import RootError
     try:
+        if getattr(args, "plugin", None):
+            from .plugins import load_all
+            load_all(args.plugin)
         return int(args.func(args) or 0)
     except RootError as e:
         sys.stderr.write(f"{APP_NAME}: {e}\n")
