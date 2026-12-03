@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+
+# Index caches / generated data
+.index/
+*.idx.json
+*.sqlite3
+.notesearch/
+bench/corpora/
+chaos_folder/
+scratch/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Tooling / OS
+.DS_Store
+._*
+.vscode/
+.idea/
