@@ -51,8 +51,13 @@ class TFIDF:
 rankers.add("semantic", None, label="Semantic re-ranker (local embeddings)", status="roadmap")
 
 
+def live_rankers():
+    """Names of rankers that actually exist (built in or loaded with --plugin), not roadmap slots."""
+    return [n for n in rankers.names() if rankers.get(n) is not None]
+
+
 def get_ranker(name: str):
     cls = rankers.get(name or "bm25")
     if cls is None:
-        raise ValueError(f"unknown ranker {name!r}; choose one of: bm25, tfidf")
+        raise ValueError(f"unknown ranker {name!r}; choose one of: {', '.join(live_rankers())}")
     return cls()

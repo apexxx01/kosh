@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import APP_NAME, APP_SLUG, TAGLINE, __version__
 from .engine import Engine, RootError, default_index_dir
+from .rank import live_rankers
 from .registry import plugin_overview
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -280,8 +281,8 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
             if eng is None:
                 return
             if path == "/api/search":
-                if qs.get("ranker") and qs["ranker"] not in ("bm25", "tfidf"):
-                    return self._err(400, "Unknown ranker. Use bm25 or tfidf.")
+                if qs.get("ranker") and qs["ranker"] not in live_rankers():
+                    return self._err(400, "Unknown ranker. Use one of: " + ", ".join(live_rankers()) + ".")
                 if qs.get("sort") and qs["sort"] not in ("relevance", "date", "name"):
                     return self._err(400, "Unknown sort. Use relevance, date or name.")
                 res = eng.search(qs.get("q", ""), limit=max(1, min(_int(qs.get("limit"), 20), 200)),

@@ -56,7 +56,13 @@ def extract_unknown(path: str, raw: RawFile) -> List[ExtractedDoc]:
     return docs
 
 
-@extractors.register(".pdf", label="PDF (optional plugin: pypdf)", kind="doc", optional=True)
+def _has(module: str) -> bool:
+    import importlib.util
+    return importlib.util.find_spec(module) is not None
+
+
+@extractors.register(".pdf", label="PDF (needs the optional pypdf package)", kind="doc",
+                     status="live" if _has("pypdf") else "optional")
 def extract_pdf(path: str, raw: RawFile) -> List[ExtractedDoc]:
     try:
         import io
