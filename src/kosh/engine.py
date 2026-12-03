@@ -1,0 +1,694 @@
+"""The engine: index a folder, keep it fresh, answer queries with receipts.
+
+Ranking, in plain words:
+  score = sum over your words of  rarity x saturating(count in body + 2 x count in title)
+          x coverage      (files with ALL your words beat files with some)
+          + closeness bonus (your words near each other)
+          + phrase bonus    (your words in exactly your order)
+Phase 1 scores every candidate with postings only (fast). Phase 2 adds the
+position-based bonuses to the top candidates only.
+"""
+from __future__ import annotations
+
+import hashlib
+import heapq
+import json
+import os
+import tempfile
+import threading
+import time
+from typing import Callable, Dict, List, Optional, Set, Tuple
+
+from . import APP_SLUG, __version__
+from . import extractors as _ext  # registers all extractors  # noqa: F401
+from .extractors import BINARY_EXTS, extract_unknown, get_extractor
+from .model import (EMPTY, IGNORED, INDEXED, REASONS, SKIPPED, STATUSES, WARNING, ExtractedDoc,
+                    FileOutcome, Skip)
+from .query import Group, Phrase, Query, Term, parse
+from .rank import get_ranker
+from .reader import DEFAULT_MAX_BYTES, read_bytes
+from .snippets import CHECKPOINT_EVERY, highlight_all, make_snippets
+from .sources import Entry, FileSource, FolderSource
+from .spell import Speller
+from .store import FORMAT_VERSION, MemoryStore
+from .text import content_tokens, is_stop, tokenize
+
+TITLE_WEIGHT = 2.0       # a word in the file name or title line counts as 2 extra mentions
+PROXIMITY_WEIGHT = 0.30  # up to +30% when all your words sit side by side
+PHRASE_WEIGHT = 0.25     # +25% when they appear in exactly your order...
+PHRASE_EXTRA = 0.05      # ...+5% for each further occurrence
+PHRASE_EXTRA_CAP = 5     # (capped at +50% in total)
+COVERAGE_POWER = 1.5     # matched 1 of 2 words -> x0.35
+PHASE2_TOP = 200
+VIEWER_MAX_CHARS = 1_500_000
+
+
+class RootError(Exception):
+    """A folder problem with a friendly, actionable message (never a traceback)."""
+
+
+def default_index_dir() -> str:
+    base = os.environ.get("KOSH_HOME") or os.path.join(os.path.expanduser("~"), ".cache", APP_SLUG)
+    return os.path.join(base, "index")
+
+
+class Unit:
+    """One scoreable alternative inside a query group (a word, a prefix expansion or a phrase)."""
+    __slots__ = ("label", "body", "title", "df", "idf", "stems", "kind")
+
+    def __init__(self, label: str, body: Dict[int, int], title: Dict[int, int], df: int, idf: float,
+                 stems: List[str], kind: str) -> None:
+        self.label, self.body, self.title, self.df, self.idf = label, body, title, df, idf
+        self.stems, self.kind = stems, kind
+
+
+class Engine:
+    def __init__(self, root: str, ranker: str = "bm25", max_bytes: int = DEFAULT_MAX_BYTES,
+                 include_hidden: bool = False, index_dir: Optional[str] = None, persist: bool = True,
+                 max_files: int = 200_000) -> None:
+        self.root = self._check_root(root)
+        self.ranker_name = ranker
+        self.ranker = get_ranker(ranker)
+        self.max_bytes = max_bytes
+        self.include_hidden = include_hidden
+        self.max_files = max_files
+        self.persist = persist
+        self.index_dir = index_dir or default_index_dir()
+        self.lock = threading.RLock()
+        self.store = MemoryStore()
+        self.files: Dict[str, dict] = {}         # rel path -> {key, outcome, docs}
+        self.notes: List[str] = []               # engine-level notices (cache rebuilt, not saved...)
+        self.persist_error: Optional[str] = None
+        self.last_scan: Dict[str, object] = {}
+        self.generation = 0                      # bumps whenever the index changes
+        self._speller: Optional[Speller] = None
+        self._loaded_from_cache = False
+        if persist:
+            self._load_cache()
+
+    # ================================================================ root handling
+    @staticmethod
+    def _check_root(root: str) -> str:
+        if root is None or not str(root).strip():
+            raise RootError("No folder given. Pass a folder path, for example: kosh serve ~/Documents/notes")
+        path = os.path.abspath(os.path.expanduser(str(root).strip().strip('"').strip("'")))
+        if not os.path.exists(path):
+            if os.path.islink(path):
+                raise RootError(f"'{path}' is a shortcut to something that no longer exists.")
+            raise RootError(f"Folder not found: {path}\nCheck the spelling, or drag the folder into the "
+                            f"terminal to paste its exact path.")
+        if os.path.isdir(path):
+            if not os.access(path, os.R_OK | os.X_OK):
+                raise RootError(f"Kosh doesn't have permission to open {path}. On macOS, allow your terminal "
+                                f"under System Settings > Privacy & Security > Files and Folders.")
+            return path
+        if os.path.isfile(path):
+            ext = os.path.splitext(path)[1].lower()
+            if get_extractor(path) is not None or ext == "":
+                return path  # a single file (e.g. a mailbox) is a valid source
+            raise RootError(f"'{os.path.basename(path)}' is a file Kosh can't read. Point Kosh at the folder "
+                            f"that contains your notes instead.")
+        raise RootError(f"'{path}' is not a folder or a regular file.")
+
+    def _source(self):
+        if os.path.isdir(self.root):
+            return FolderSource(self.root, include_hidden=self.include_hidden, max_files=self.max_files)
+        return FileSource(self.root)
+
+    # ================================================================ cache
+    def _cache_path(self) -> str:
+        h = hashlib.sha1(self.root.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+        return os.path.join(self.index_dir, f"{h}.json")
+
+    def _settings_sig(self) -> str:
+        return f"{FORMAT_VERSION}|{__version__}|{self.max_bytes}|{int(self.include_hidden)}|{self.max_files}"
+
+    def _load_cache(self) -> None:
+        path = self._cache_path()
+        if not os.path.exists(path):
+            return
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("root") != self.root or data.get("settings") != self._settings_sig():
+                raise ValueError("cache was built with different settings")
+            store = MemoryStore.from_json(data["store"])
+            files = data["files"]
+            if not isinstance(files, dict):
+                raise ValueError("bad files table")
+            self.store, self.files = store, files
+            self._loaded_from_cache = True
+        except Exception as e:  # corrupt, truncated, old format, wrong types: rebuild
+            self.notes.append(f"Saved index was unreadable ({type(e).__name__}); rebuilt it from scratch.")
+            self.store, self.files = MemoryStore(), {}
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def save(self) -> bool:
+        if not self.persist:
+            return False
+        path = self._cache_path()
+        try:
+            os.makedirs(self.index_dir, exist_ok=True)
+            with self.lock:
+                payload = {"root": self.root, "settings": self._settings_sig(),
+                           "files": self.files, "store": self.store.to_json()}
+                fd, tmp = tempfile.mkstemp(dir=self.index_dir, prefix=".tmp-", suffix=".json")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+                os.replace(tmp, path)   # atomic: a crash mid-write never leaves a half index
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            self.persist_error = None
+            return True
+        except OSError as e:
+            self.persist_error = (f"Index not saved ({e.strerror or e}); search still works, it will just "
+                                  f"re-index next time.")
+            return False
+
+    # ================================================================ indexing
+    def refresh(self, progress: Optional[Callable[[int, str], None]] = None) -> Dict[str, object]:
+        """Scan the source; (re)index only new or changed files; drop deleted ones."""
+        t0 = time.perf_counter()
+        seen: Set[str] = set()
+        added = changed = removed = unchanged = 0
+        n = 0
+        links: List[Entry] = []
+        for entry in self._source():
+            n += 1
+            if progress and n % 200 == 0:
+                progress(n, entry.rel_path)
+            rel = entry.rel_path
+            seen.add(rel)
+            if entry.outcome is not None:
+                with self.lock:
+                    self._set_file(rel, None, entry.outcome, [])
+                continue
+            if entry.is_link:
+                links.append(entry)
+                continue
+            key = self._file_key(entry.abs_path)
+            old = self.files.get(rel)
+            if old is not None and key is not None and old.get("key") == key:
+                unchanged += 1
+                continue
+            outcome, docs = self._process(entry.abs_path, rel)
+            with self.lock:
+                self._set_file(rel, key, outcome, docs)
+            if old is None:
+                added += 1
+            else:
+                changed += 1
+        for entry in links:
+            rel = entry.rel_path
+            target = os.path.realpath(entry.abs_path)
+            root_real = os.path.realpath(self.root)
+            if target.startswith(root_real + os.sep):
+                target_rel = os.path.relpath(target, root_real).replace(os.sep, "/")
+                if target_rel in self.files and self.files[target_rel].get("docs"):
+                    with self.lock:
+                        self._set_file(rel, None, FileOutcome(rel, IGNORED, "duplicate", "same as " + target_rel), [])
+                    continue
+            key = self._file_key(entry.abs_path)
+            old = self.files.get(rel)
+            if old is not None and key is not None and old.get("key") == key:
+                unchanged += 1
+                continue
+            outcome, docs = self._process(entry.abs_path, rel)
+            with self.lock:
+                self._set_file(rel, key, outcome, docs)
+            added += old is None
+            changed += old is not None
+        with self.lock:
+            for rel in [r for r in self.files if r not in seen]:
+                for d in self.files[rel].get("docs", []):
+                    self.store.remove(d)
+                del self.files[rel]
+                removed += 1
+            dirty = bool(added or changed or removed) or not self._loaded_from_cache
+            if dirty:
+                self.generation += 1
+                self._speller = None
+        elapsed = time.perf_counter() - t0
+        self.last_scan = {"added": added, "changed": changed, "removed": removed, "unchanged": unchanged,
+                          "seconds": round(elapsed, 4), "at": time.time()}
+        if dirty:
+            self.save()
+            self._loaded_from_cache = True
+        return self.last_scan
+
+    @staticmethod
+    def _file_key(path: str) -> Optional[List[int]]:
+        try:
+            st = os.stat(path)
+            return [st.st_mtime_ns, st.st_size, st.st_ino]
+        except OSError:
+            return None
+
+    def _set_file(self, rel: str, key, outcome: FileOutcome, docs: List[Tuple[ExtractedDoc, dict]]) -> None:
+        old = self.files.get(rel)
+        if old:
+            for d in old.get("docs", []):
+                self.store.remove(d)
+        ids = [self._index_doc(edoc, base) for edoc, base in docs]
+        outcome.docs = len(ids)
+        self.files[rel] = {"key": key, "outcome": outcome.to_dict(), "docs": ids}
+
+    def _process(self, abs_path: str, rel: str) -> Tuple[FileOutcome, List[Tuple[ExtractedDoc, dict]]]:
+        """Read + extract one file. Never raises."""
+        ext = os.path.splitext(rel)[1].lower()
+        fn = get_extractor(rel)
+        size = 0
+        try:
+            if fn is None and ext in BINARY_EXTS:
+                try:
+                    size = os.stat(abs_path).st_size
+                except OSError:
+                    pass
+                raise Skip(SKIPPED, "unsupported", (ext or "no extension") + " files aren't searchable yet")
+            raw = read_bytes(abs_path, self.max_bytes)
+            size = raw.size
+            edocs = (fn or extract_unknown)(abs_path, raw)
+            warnings: List[Tuple[str, str]] = []
+            for d in edocs:
+                warnings.extend(d.warnings)
+            if raw.truncated:
+                warnings.append(("truncated", f"indexed the first {self.max_bytes // (1024 * 1024)} MB "
+                                              f"of {raw.size / (1024 * 1024):.1f} MB"))
+            if raw.changed:
+                warnings.append(("changed_during_read", ""))
+            edocs = [d for d in edocs if d.text.strip() or d.title]
+            if not edocs:
+                raise Skip(EMPTY, "whitespace_only")
+            base = {"path": rel, "abs": abs_path, "ext": ext, "size": raw.size, "mtime": raw.mtime}
+            if warnings:
+                seen_codes: List[str] = []
+                for c, _ in warnings:
+                    if c not in seen_codes:
+                        seen_codes.append(c)
+                detail = "; ".join(d for _, d in warnings if d)
+                outcome = FileOutcome(rel, WARNING, seen_codes[0], detail, raw.size)
+            else:
+                outcome = FileOutcome(rel, INDEXED, "ok", "", raw.size)
+            return outcome, [(d, base) for d in edocs]
+        except Skip as s:
+            if not size:
+                try:
+                    size = os.lstat(abs_path).st_size
+                except OSError:
+                    size = 0
+            return FileOutcome(rel, s.status, s.code, s.detail, size), []
+        except MemoryError:
+            return FileOutcome(rel, SKIPPED, "read_error", "not enough memory to read this file", size), []
+        except Exception as e:  # a bug in a plugin must never take the app down
+            return FileOutcome(rel, SKIPPED, "read_error", f"unexpected {type(e).__name__} while reading", size), []
+
+    def _index_doc(self, edoc: ExtractedDoc, base: dict) -> int:
+        text = edoc.text
+        body: Dict[str, List[int]] = {}
+        surfaces: Set[str] = set()
+        checkpoints: List[int] = []
+        length = 0
+        for tok in tokenize(text):
+            if tok.pos % CHECKPOINT_EVERY == 0:
+                checkpoints.append(tok.start)
+            if is_stop(tok.surface):
+                continue
+            body.setdefault(tok.term, []).append(tok.pos)
+            surfaces.add(tok.surface)
+            length += 1
+        name = os.path.basename(base["path"])
+        stem_name = os.path.splitext(name)[0].replace("_", " ").replace("-", " ").replace(".", " ")
+        title_terms: Dict[str, int] = {}
+        for src in (stem_name, edoc.title or ""):
+            for t in {t.term for t in content_tokens(src)}:
+                title_terms[t] = title_terms.get(t, 0) + 1
+                surfaces.update(x.surface for x in content_tokens(src))
+        meta = {
+            "path": base["path"], "ext": base["ext"], "size": base["size"], "mtime": base["mtime"],
+            "name": name, "title": edoc.title or name, "kind": edoc.kind, "sub": edoc.sub_id,
+            "date": edoc.date or base["mtime"], "length": length, "lines": text.count("\n") + 1,
+            "meta": edoc.meta,
+        }
+        return self.store.add(meta, text, body, title_terms, surfaces, checkpoints)
+
+    # ================================================================ search
+    def search(self, raw: str, limit: int = 20, offset: int = 0, sort: str = "relevance",
+               ranker: Optional[str] = None, _allow_correction: bool = True) -> Dict[str, object]:
+        t0 = time.perf_counter()
+        limit = max(1, min(int(limit or 20), 200))
+        offset = max(0, int(offset or 0))
+        rk = get_ranker(ranker) if ranker else self.ranker
+        q = parse(raw if isinstance(raw, str) else "")
+        with self.lock:
+            out = self._search_locked(q, rk, limit, offset, sort)
+            if _allow_correction and out["total"] == 0 and out.get("suggestion"):
+                fixed = self._search_locked(parse(out["suggestion"]), rk, limit, offset, sort)
+                if fixed["total"] > 0:
+                    fixed["corrected"] = {"from": raw, "to": out["suggestion"]}
+                    fixed["suggestion"] = None
+                    out = fixed
+        out["query"] = raw
+        out["ranker"] = rk.name
+        out["took_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        out["searched"] = self.store.n_docs
+        return out
+
+    def _units(self, q: Query, rk) -> List[List[Unit]]:
+        st = self.store
+        n = max(st.n_docs, 1)
+        groups: List[List[Unit]] = []
+        for g in q.groups:
+            units: List[Unit] = []
+            for alt in g.alts:
+                if isinstance(alt, Term) and alt.prefix:
+                    from .text import stem as _stem
+                    exp = st.prefix_terms(alt.stem)
+                    alt_stem = _stem(alt.stem)
+                    if alt_stem != alt.stem:
+                        exp = sorted(set(exp) | set(st.prefix_terms(alt_stem)))
+                    for t in exp:
+                        df = st.df(t)
+                        units.append(Unit(t + " (from " + alt.surface + ")", st.body_tf(t), st.title_tf(t), df,
+                                          rk.idf(n, df), [t], "prefix"))
+                elif isinstance(alt, Term):
+                    df = st.df(alt.stem)
+                    units.append(Unit(alt.surface, st.body_tf(alt.stem), st.title_tf(alt.stem), df,
+                                      rk.idf(n, df), [alt.stem], "word"))
+                else:
+                    counts = self._phrase_counts(alt)
+                    idf = sum(rk.idf(n, st.df(s)) for s, _ in alt.terms)
+                    units.append(Unit('"' + alt.text + '"', counts, {}, len(counts), idf,
+                                      [s for s, _ in alt.terms], "phrase"))
+            groups.append(units)
+        return groups
+
+    def _phrase_counts(self, ph: Phrase, docs: Optional[Set[int]] = None) -> Dict[int, int]:
+        st = self.store
+        if not ph.terms:
+            return {}
+        cand: Optional[Set[int]] = None
+        for s, _ in ph.terms:
+            ds = set(st.postings.get(s, ()))
+            cand = ds if cand is None else (cand & ds)
+            if not cand:
+                return {}
+        if docs is not None:
+            cand = cand & docs
+        out: Dict[int, int] = {}
+        first, rest = ph.terms[0], ph.terms[1:]
+        for d in cand or ():
+            others = [(set(st.positions(s, d)), off) for s, off in rest]
+            c = sum(1 for p in st.positions(first[0], d) if all((p + off) in ps for ps, off in others))
+            if c:
+                out[d] = c
+        return out
+
+    def _excluded(self, q: Query) -> Set[int]:
+        out: Set[int] = set()
+        for alt in q.excludes:
+            if isinstance(alt, Phrase):
+                out.update(self._phrase_counts(alt))
+            elif alt.prefix:
+                for t in self.store.prefix_terms(alt.stem):
+                    out.update(self.store.docs_with(t))
+            else:
+                out.update(self.store.docs_with(alt.stem))
+        return out
+
+    def _passes_filters(self, meta: dict, f: Dict[str, object], skip_type: bool = False) -> bool:
+        if not skip_type and "type" in f and meta["kind"] not in f["type"]:  # type: ignore[operator]
+            return False
+        if "ext" in f and meta["ext"] not in f["ext"]:  # type: ignore[operator]
+            return False
+        if "name" in f:
+            hay = (meta["name"] + " " + (meta.get("title") or "")).casefold()
+            if not all(v in hay for v in f["name"]):  # type: ignore[union-attr]
+                return False
+        if "path" in f and not all(v in meta["path"].casefold() for v in f["path"]):  # type: ignore[union-attr]
+            return False
+        if "after" in f and (meta.get("date") or 0) < f["after"]:  # type: ignore[operator]
+            return False
+        if "before" in f and (meta.get("date") or 0) >= f["before"]:  # type: ignore[operator]
+            return False
+        return True
+
+    def _search_locked(self, q: Query, rk, limit: int, offset: int, sort: str) -> Dict[str, object]:
+        st = self.store
+        out: Dict[str, object] = {"results": [], "total": 0, "warnings": list(q.warnings), "suggestion": None,
+                                  "corrected": None, "facets": {"kind": {}, "folder": {}}, "message": None}
+        if q.stopwords_only:
+            out["message"] = ("Those are all very common words (like 'the' or 'and') that appear everywhere, "
+                              "so Kosh ignores them. Add a more specific word.")
+            return out
+        if q.empty:
+            out["message"] = "Type a word or phrase to search." if not q.raw.strip() else \
+                "Nothing searchable in that query (only punctuation or symbols). Try a word."
+            return out
+
+        groups = self._units(q, rk)
+        avgdl = st.avgdl
+        n_groups = len(groups)
+
+        # ---------- phase 1: score every candidate from postings
+        scores: Dict[int, List[Optional[Tuple[float, Unit, float, Dict[str, float]]]]] = {}
+        for gi, units in enumerate(groups):
+            for u in units:
+                for d in set(u.body) | set(u.title):
+                    meta = st.meta.get(d)
+                    if meta is None:
+                        continue
+                    tf_b = u.body.get(d, 0)
+                    tf_t = u.title.get(d, 0) if u.kind != "phrase" else 0
+                    tf_eff = tf_b + TITLE_WEIGHT * tf_t
+                    s, det = rk.term_score(tf_eff, u.idf, meta["length"], avgdl)
+                    row = scores.get(d)
+                    if row is None:
+                        row = scores[d] = [None] * n_groups
+                    cur = row[gi]
+                    if cur is None or s > cur[0]:
+                        det = dict(det, tf_body=tf_b, tf_title=tf_t, tf_eff=tf_eff)
+                        row[gi] = (s, u, tf_eff, det)
+
+        if not groups:  # filter-only query: list everything that passes the filters
+            scores = {d: [] for d in st.meta}
+
+        excluded = self._excluded(q) if q.excludes else set()
+        required = [gi for gi, g in enumerate(q.groups) if g.required]
+        kind_facet: Dict[str, int] = {}
+        base: List[Tuple[float, int]] = []
+        for d, row in scores.items():
+            if d in excluded or any(row[gi] is None for gi in required):
+                continue
+            meta = st.meta[d]
+            if not self._passes_filters(meta, q.filters, skip_type=True):
+                continue
+            kind_facet[meta["kind"]] = kind_facet.get(meta["kind"], 0) + 1
+            if "type" in q.filters and meta["kind"] not in q.filters["type"]:  # type: ignore[operator]
+                continue
+            matched = sum(1 for c in row if c is not None)
+            raw_sum = sum(c[0] for c in row if c is not None)
+            cov = (matched / n_groups) ** COVERAGE_POWER if n_groups else 1.0
+            base.append((raw_sum * cov, d))
+
+        out["total"] = len(base)
+        out["facets"]["kind"] = kind_facet  # type: ignore[index]
+        folders: Dict[str, int] = {}
+        for _, d in base:
+            p = st.meta[d]["path"]
+            top = p.split("/", 1)[0] if "/" in p else "(top level)"
+            folders[top] = folders.get(top, 0) + 1
+        out["facets"]["folder"] = dict(sorted(folders.items(), key=lambda kv: (-kv[1], kv[0]))[:12])  # type: ignore[index]
+
+        out["suggestion"] = self._suggest(q, groups)
+        if not base:
+            if not out["suggestion"]:
+                out["message"] = "No files match. Try fewer words, a prefix like recur*, or check the Health Report " \
+                                 "for files Kosh couldn't read."
+            return out
+
+        # ---------- phase 2: position bonuses for the top candidates
+        base.sort(key=lambda x: (-x[0], st.meta[x[1]]["path"], st.meta[x[1]].get("sub") or ""))
+        head = base[:max(PHASE2_TOP, offset + limit)] if sort == "relevance" else base
+        final: List[Tuple[float, int, dict]] = []
+        for s_cov, d in head:
+            receipt = self._receipt(d, scores[d], groups, q, s_cov) if groups else {"total": 0.0}
+            final.append((receipt["total"], d, receipt))
+        tail = [(s, d, None) for s, d in base[len(head):]]
+
+        def key_rel(x):
+            m = st.meta[x[1]]
+            return (-round(x[0], 9), m["path"], m.get("sub") or "")
+
+        if sort == "date":
+            final.sort(key=lambda x: (-(st.meta[x[1]].get("date") or 0), st.meta[x[1]]["path"]))
+        elif sort == "name":
+            final.sort(key=lambda x: (st.meta[x[1]]["name"].casefold(), st.meta[x[1]]["path"]))
+        else:
+            final.sort(key=key_rel)
+        ordered = final + tail
+        top_score = max((x[0] for x in final), default=0.0) or 1.0
+        stems = self._match_stems(groups)
+        is_match = (lambda t: t in stems)
+
+        for rank, (score, d, receipt) in enumerate(ordered[offset:offset + limit], start=offset + 1):
+            meta = st.meta[d]
+            hits = []
+            row = scores.get(d) or []
+            for gi, units in enumerate(groups):
+                if gi < len(row) and row[gi] is not None:
+                    for u in units:
+                        for s in u.stems:
+                            hits.extend((p, gi) for p in st.positions(s, d))
+            snip = make_snippets(st.text(d), st.checkpoints.get(d, []), hits, is_match)
+            out["results"].append({  # type: ignore[union-attr]
+                "rank": rank, "id": d, "path": meta["path"], "name": meta["name"], "title": meta["title"],
+                "kind": meta["kind"], "ext": meta["ext"], "sub": meta.get("sub"), "size": meta["size"],
+                "mtime": meta["mtime"], "date": meta.get("date"), "lines": meta.get("lines"),
+                "email": meta.get("meta") or None,
+                "score": round(score, 4), "relevance": round(score / top_score, 4) if groups else None,
+                "matches": len(hits), "snippets": snip["snippets"], "more": snip["more"],
+                "receipt": receipt,
+            })
+        return out
+
+    def _match_stems(self, groups: List[List[Unit]]) -> Set[str]:
+        return {s for units in groups for u in units for s in u.stems}
+
+    def _receipt(self, d: int, row, groups: List[List[Unit]], q: Query, s_cov: float) -> dict:
+        st = self.store
+        n_groups = len(groups)
+        terms = []
+        raw_sum = 0.0
+        for gi, cell in enumerate(row):
+            label = q.groups[gi].label
+            if cell is None:
+                terms.append({"term": label, "matched": False, "score": 0.0})
+                continue
+            s, u, tf_eff, det = cell
+            raw_sum += s
+            terms.append({"term": label, "matched": True, "via": u.label, "kind": u.kind,
+                          "tf_body": det["tf_body"], "tf_title": det["tf_title"], "tf_eff": round(tf_eff, 3),
+                          "df": u.df, "idf": round(u.idf, 4), "tf_part": det["tf_part"],
+                          "length_factor": det["length_factor"], "score": round(s, 4)})
+        matched = sum(1 for c in row if c is not None)
+        cov = (matched / n_groups) ** COVERAGE_POWER if n_groups else 1.0
+        base_score = raw_sum * cov
+        bonuses = []
+        # closeness: smallest window containing one position from every matched group
+        pos_lists = []
+        for gi, cell in enumerate(row):
+            if cell is None:
+                continue
+            ps: List[int] = []
+            for u in groups[gi]:
+                for s in u.stems:
+                    ps.extend(st.positions(s, d))
+            if ps:
+                pos_lists.append(sorted(set(ps)))
+        if len(pos_lists) >= 2:
+            span = _min_window(pos_lists)
+            k = len(pos_lists)
+            b = PROXIMITY_WEIGHT * base_score * k / span
+            if b > 1e-9:
+                bonuses.append({"label": f"words close together (within {span} words)", "value": round(b, 4),
+                                "span": span})
+        if len(q.plain_seq) >= 2:
+            ph = Phrase(terms=q.plain_seq, text="")
+            hits = self._phrase_counts(ph, {d}).get(d, 0)
+            if hits:
+                w = PHRASE_WEIGHT + PHRASE_EXTRA * min(hits - 1, PHRASE_EXTRA_CAP)
+                times = "once" if hits == 1 else f"{hits} times"
+                bonuses.append({"label": f"exact phrase, in your order ({times})", "value": round(w * base_score, 4)})
+        total = base_score + sum(b["value"] for b in bonuses)
+        return {"terms": terms, "matched": matched, "of": n_groups, "coverage": round(cov, 4),
+                "base": round(base_score, 4), "bonuses": bonuses, "total": round(total, 4),
+                "ranker": self.ranker_name, "avgdl": round(st.avgdl, 1), "length": st.meta[d]["length"]}
+
+    def _suggest(self, q: Query, groups: List[List[Unit]]) -> Optional[str]:
+        fixes: Dict[str, str] = {}
+        for g, units in zip(q.groups, groups):
+            if len(g.alts) == 1 and isinstance(g.alts[0], Term) and not g.alts[0].prefix:
+                if units and units[0].df == 0:
+                    if self._speller is None:
+                        self._speller = Speller(self.store.surfaces())
+                    fix = self._speller.suggest(g.alts[0].surface)
+                    if fix:
+                        fixes[g.label] = fix
+        if not fixes:
+            return None
+        words = []
+        for w in q.raw.split():
+            core = w.lstrip("+")
+            words.append(w.replace(core, fixes[core]) if core in fixes else w)
+        return " ".join(words)
+
+    # ================================================================ documents / reports
+    def document(self, doc_id: int, raw_query: str = "") -> Optional[dict]:
+        with self.lock:
+            meta = self.store.doc(int(doc_id))
+            if meta is None:
+                return None
+            text = self.store.text(int(doc_id))
+            q = parse(raw_query or "")
+            stems = set(q.all_stems())
+            prefixes = [a.stem for g in q.groups for a in g.alts if isinstance(a, Term) and a.prefix]
+        clipped = len(text) > VIEWER_MAX_CHARS
+        shown = text[:VIEWER_MAX_CHARS]
+
+        def is_match(t: str) -> bool:
+            return t in stems or any(t.startswith(p) for p in prefixes)
+
+        hl = highlight_all(shown, is_match) if (stems or prefixes) else []
+        return {"id": meta["id"], "path": meta["path"], "name": meta["name"], "title": meta["title"],
+                "kind": meta["kind"], "sub": meta.get("sub"), "size": meta["size"], "mtime": meta["mtime"],
+                "lines": meta.get("lines"), "email": meta.get("meta") or None, "text": shown,
+                "clipped": clipped, "highlights": hl, "abs": meta.get("abs")}
+
+    def health(self) -> dict:
+        with self.lock:
+            rows = [f["outcome"] for f in self.files.values()]
+        counts = {s: 0 for s in STATUSES}
+        by_code: Dict[str, int] = {}
+        for r in rows:
+            counts[r["status"]] = counts.get(r["status"], 0) + 1
+            by_code[r["code"]] = by_code.get(r["code"], 0) + 1
+        order = {s: i for i, s in enumerate((SKIPPED, WARNING, EMPTY, IGNORED, INDEXED))}
+        rows.sort(key=lambda r: (order.get(r["status"], 9), r["code"], r["path"]))
+        return {"root": self.root, "files": len(rows), "counts": counts, "by_code": by_code,
+                "docs": self.store.n_docs, "rows": rows, "notes": self.notes + ([self.persist_error] if
+                                                                              self.persist_error else []),
+                "crashes": 0, "reasons": REASONS}
+
+    def stats(self) -> dict:
+        with self.lock:
+            kinds: Dict[str, int] = {}
+            for m in self.store.docs():
+                kinds[m["kind"]] = kinds.get(m["kind"], 0) + 1
+            return {"root": self.root, "docs": self.store.n_docs, "files": len(self.files),
+                    "terms": self.store.term_count(), "avg_words": round(self.store.avgdl, 1),
+                    "kinds": kinds, "ranker": self.ranker_name, "last_scan": self.last_scan,
+                    "generation": self.generation, "index_file": self._cache_path() if self.persist else None,
+                    "persist_error": self.persist_error}
+
+
+def _min_window(lists: List[List[int]]) -> int:
+    """Smallest span (in words) containing one element from each sorted list."""
+    heap = [(lst[0], i, 0) for i, lst in enumerate(lists)]
+    heapq.heapify(heap)
+    hi = max(lst[0] for lst in lists)
+    best = hi - heap[0][0] + 1
+    while True:
+        lo, i, j = heapq.heappop(heap)
+        best = min(best, hi - lo + 1)
+        if best == len(lists):
+            return best
+        if j + 1 >= len(lists[i]):
+            return best
+        nxt = lists[i][j + 1]
+        hi = max(hi, nxt)
+        heapq.heappush(heap, (nxt, i, j + 1))
