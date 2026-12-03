@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="Home"><img src="/logo.svg" alt="" class="brand-mark"><span class="brand-name" data-app-name></span></a>
+  <button class="folder-chip" id="folderChip" title="Change folder (F)">
+    <span class="folder-icon" aria-hidden="true">📁</span><span id="folderName">…</span>
+  </button>
+  <div class="spacer"></div>
+  <button class="health-chip" id="healthChip" title="Health report (H)">Health</button>
+  <button class="icon-btn" id="themeBtn" title="Light / dark">◐</button>
+  <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
+</header>
+
+<main class="main">
+  <section class="search-area">
+    <form id="searchForm" class="search-form" role="search" autocomplete="off">
+      <input id="q" class="search-input" type="search" placeholder="Search your notes, emails and documents…"
+             aria-label="Search" spellcheck="false" autofocus>
+      <button type="submit" class="search-btn">Search</button>
+    </form>
+    <div class="controls" id="controls">
+      <div class="facets" id="facets"></div>
+      <div class="spacer"></div>
+      <label class="ctl">Sort
+        <select id="sort"><option value="relevance">Relevance</option><option value="date">Newest</option><option value="name">Name</option></select>
+      </label>
+      <label class="ctl">Ranking
+        <select id="ranker"><option value="bm25">BM25</option><option value="tfidf">TF-IDF</option></select>
+      </label>
+      <div class="export" id="exportBox">
+        <a id="exportCsv" class="link-btn" href="#" download>CSV</a>
+        <a id="exportJson" class="link-btn" href="#" download>JSON</a>
+      </div>
+    </div>
+    <div id="banner" class="banner" hidden></div>
+    <div id="summary" class="summary" aria-live="polite"></div>
+  </section>
+
+  <section id="results" class="results" aria-label="Results"></section>
+
+  <section id="welcome" class="welcome" hidden>
+    <h1 class="welcome-title" data-app-tagline></h1>
+    <p class="welcome-sub">Type a word or phrase. Results are ranked by how much each file talks about it, with a preview of the best matching passage.</p>
+    <div class="try"><span>Try:</span> <span id="tryChips"></span></div>
+    <div class="syntax">
+      <div><code>"exact phrase"</code> words in order</div>
+      <div><code>-word</code> exclude</div>
+      <div><code>a OR b</code> either</div>
+      <div><code>recur*</code> prefix</div>
+      <div><code>type:email</code> note · email · doc · web</div>
+      <div><code>in:lectures</code> folder · <code>filename:budget</code></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<!-- Folder picker -->
+<dialog id="folderDlg" class="dlg">
+  <form method="dialog" class="dlg-body" id="folderForm">
+    <h2>Search a folder</h2>
+    <p class="muted">Paste a folder path (tip: drag a folder from Finder into this box). Everything stays on this computer.</p>
+    <input id="folderInput" class="text-input" placeholder="/Users/you/Documents/notes" spellcheck="false">
+    <div id="folderErr" class="form-err" hidden></div>
+    <div class="quick">
+      <button type="button" class="pill" data-folder=":demo">Demo notes</button>
+      <button type="button" class="pill danger" data-folder=":chaos">Chaos folder</button>
+    </div>
+    <div id="recentList" class="recent"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" value="cancel" id="folderCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="folderGo">Index folder</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Viewer -->
+<dialog id="viewer" class="dlg viewer">
+  <div class="viewer-head">
+    <div class="viewer-titles"><div id="vTitle" class="v-title"></div><div id="vPath" class="v-path"></div></div>
+    <div class="viewer-nav">
+      <span id="vCount" class="muted"></span>
+      <button class="icon-btn" id="vPrev" title="Previous match (Shift+N)">↑</button>
+      <button class="icon-btn" id="vNext" title="Next match (N)">↓</button>
+      <button class="icon-btn" id="vClose" title="Close (Esc)">✕</button>
+    </div>
+  </div>
+  <div id="vMeta" class="v-meta"></div>
+  <pre id="vText" class="v-text"></pre>
+</dialog>
+
+<!-- Health -->
+<dialog id="healthDlg" class="dlg health">
+  <div class="viewer-head">
+    <div class="viewer-titles"><div class="v-title">Health report</div><div id="hRoot" class="v-path"></div></div>
+    <button class="icon-btn" id="hClose" title="Close (Esc)">✕</button>
+  </div>
+  <div id="hSummary" class="h-summary"></div>
+  <div id="hRows" class="h-rows"></div>
+</dialog>
+
+<!-- Help -->
+<dialog id="helpDlg" class="dlg help">
+  <div class="viewer-head"><div class="v-title">Keyboard</div><button class="icon-btn" id="helpClose">✕</button></div>
+  <table class="keys">
+    <tr><td><kbd>/</kbd></td><td>Focus search</td></tr>
+    <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>Next / previous result</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>Open the selected file</td></tr>
+    <tr><td><kbd>W</kbd></td><td>Why this rank? (selected result)</td></tr>
+    <tr><td><kbd>N</kbd> <kbd>Shift N</kbd></td><td>Next / previous match in the viewer</td></tr>
+    <tr><td><kbd>H</kbd></td><td>Health report</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Change folder</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Close / clear</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+  </table>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

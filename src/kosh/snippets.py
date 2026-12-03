@@ -99,6 +99,7 @@ def make_snippets(text: str, checkpoints: List[int], hits: Sequence[Tuple[int, i
         hl = [(t.start - s, t.end - s) for p, t in toks
               if s <= t.start and t.end <= e and is_match(t.term)]
         shown += len(hl)
+        first_match = s + hl[0][0] if hl else s
         frag = text[s:e]
         lead_ellipsis = any(c.isalnum() for c in text[max(0, s - 400):s])
         trail_ellipsis = any(c.isalnum() for c in text[e:e + 400])
@@ -106,7 +107,7 @@ def make_snippets(text: str, checkpoints: List[int], hits: Sequence[Tuple[int, i
         snippets.append({
             "text": ("…" if lead_ellipsis else "") + frag + ("…" if trail_ellipsis else ""),
             "highlights": [[a + (1 if lead_ellipsis else 0), b + (1 if lead_ellipsis else 0)] for a, b in hl],
-            "line": text.count("\n", 0, s) + 1,
+            "line": text.count("\n", 0, first_match) + 1,  # line of the first match
             "distinct": distinct,
         })
     return {"snippets": snippets or [_lead(text)], "more": max(0, len(hits) - shown)}
