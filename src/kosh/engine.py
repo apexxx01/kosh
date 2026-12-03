@@ -329,7 +329,9 @@ class Engine:
                 title_terms[t] = title_terms.get(t, 0) + 1
                 surfaces.update(x.surface for x in content_tokens(src))
         meta = {
-            "path": base["path"], "ext": base["ext"], "size": base["size"], "mtime": base["mtime"],
+            "path": base["path"], "ext": base["ext"], "mtime": base["mtime"],
+            # a message inside a mailbox reports its own size, not the whole mailbox's
+            "size": len(text.encode("utf-8")) if edoc.sub_id else base["size"],
             "name": name, "title": edoc.title or name, "kind": edoc.kind, "sub": edoc.sub_id,
             "date": edoc.date or base["mtime"], "length": length, "lines": text.count("\n") + 1,
             "meta": edoc.meta,

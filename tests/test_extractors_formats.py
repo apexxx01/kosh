@@ -44,7 +44,8 @@ class EmlTests(unittest.TestCase):
         self.assertIn("alice@example.com", d.meta["from"])
         self.assertEqual(d.meta["date"], "Tue, 02 Jan 2024 10:30:00 +0000")
         self.assertEqual(d.date, 1704191400.0)
-        self.assertTrue(d.text.startswith("From: Alice <alice@example.com>\nTo: Bob"))
+        self.assertTrue(d.text.startswith("Subject: "))
+        self.assertIn("\nFrom: Alice <alice@example.com>\nTo: Bob", d.text)
         self.assertIn("\n\nHello Bob,\nthe budget is attached.", d.text)
 
     def test_bad_date_is_none(self) -> None:

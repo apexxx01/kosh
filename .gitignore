@@ -27,3 +27,5 @@ scratch/
 ._*
 .vscode/
 .idea/
+
+.venv/

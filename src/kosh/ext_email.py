@@ -135,7 +135,7 @@ def _parse_message(data: bytes) -> ExtractedDoc:
     date = _header(msg, "Date")
     subject = _header(msg, "Subject")
     body = _body(msg)
-    text = "From: %s\nTo: %s\nDate: %s\nSubject: %s\n\n%s" % (sender, to, date, subject, body)
+    text = "Subject: %s\nFrom: %s\nTo: %s\nDate: %s\n\n%s" % (subject, sender, to, date, body)
     meta = {"from": sender, "to": to, "date": date, "subject": subject}
     return ExtractedDoc(
         text=text,
