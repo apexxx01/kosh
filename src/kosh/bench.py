@@ -209,12 +209,26 @@ def _git_commit() -> str:
 
 
 def _tests() -> Dict[str, object]:
-    t = time.perf_counter()
-    p = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=ROOT,
-                       capture_output=True, text=True, timeout=900)
-    m = re.search(r"Ran (\d+) tests?", p.stderr)
-    return {"count": int(m.group(1)) if m else 0, "passed": p.returncode == 0,
-            "seconds": round(time.perf_counter() - t, 1), "python": platform.python_version()}
+    """Run the suite on this interpreter and on the oldest supported one if it's installed (3.9 on macOS)."""
+    runs = []
+    pythons = [sys.executable]
+    if os.path.exists("/usr/bin/python3") and os.path.realpath("/usr/bin/python3") != os.path.realpath(sys.executable):
+        pythons.append("/usr/bin/python3")
+    for py in pythons:
+        t = time.perf_counter()
+        try:
+            ver = subprocess.run([py, "-c", "import platform; print(platform.python_version())"],
+                                 capture_output=True, text=True, timeout=60).stdout.strip()
+            p = subprocess.run([py, "-m", "unittest", "discover", "-s", "tests"], cwd=ROOT,
+                               capture_output=True, text=True, timeout=900)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        m = re.search(r"Ran (\d+) tests?", p.stderr)
+        runs.append({"python": ver, "count": int(m.group(1)) if m else 0, "passed": p.returncode == 0,
+                     "seconds": round(time.perf_counter() - t, 1)})
+    first = runs[0] if runs else {"count": 0, "passed": False, "seconds": 0, "python": platform.python_version()}
+    return {"count": first["count"], "passed": bool(runs) and all(r["passed"] for r in runs),
+            "seconds": first["seconds"], "python": first["python"], "runs": runs}
 
 
 def _chaos() -> Dict[str, object]:

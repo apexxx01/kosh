@@ -203,6 +203,13 @@ class ApiInputTests(unittest.TestCase):
             self.assertEqual(code, 405)
             self.assertIn("error", body)
 
+    def test_every_static_route_serves(self):
+        from kosh.server import STATIC
+        for route in STATIC:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{route}") as r:
+                self.assertEqual(r.status, 200, route)
+                self.assertTrue(r.read(), route)
+
     def test_folder_path_must_be_text(self):
         for bad in (b'{"path": 123}', b'{"path": ["/tmp"]}'):
             self.assertEqual(self.req("/api/folder", "POST", bad)[0], 400)

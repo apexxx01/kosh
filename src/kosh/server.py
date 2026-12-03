@@ -224,7 +224,7 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
         def do_GET(self) -> None:
             try:
                 if not self._host_ok():
-                    return self._err(403, "Kosh only answers requests addressed to localhost.")
+                    return self._err(403, f"{APP_NAME} only answers requests addressed to localhost.")
                 url = urlparse(self.path)
                 qs = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
                 path = url.path.rstrip("/") or "/"
@@ -239,7 +239,7 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
         def do_POST(self) -> None:
             try:
                 if not self._host_ok():
-                    return self._err(403, "Kosh only answers requests addressed to localhost.")
+                    return self._err(403, f"{APP_NAME} only answers requests addressed to localhost.")
                 if self.headers.get("X-Kosh") != "1" or "json" not in (self.headers.get("Content-Type") or ""):
                     return self._err(403, "Missing X-Kosh header or JSON content type.")
                 try:

@@ -16,6 +16,8 @@ import os
 import shutil
 import stat
 import unicodedata
+
+from . import APP_NAME
 from typing import Dict, Tuple
 
 MARKER = ".kosh-chaos"
@@ -366,8 +368,8 @@ def build(dest: str, big_file_mb: int = 12) -> dict:
             foreign = sorted(present - created - {MARKER})
             if foreign:
                 raise ValueError(
-                    "refusing to wipe %r: it contains things Kosh didn't create (%s). "
-                    "Move them out or pick another folder." % (dest, ", ".join(foreign[:5])))
+                    "refusing to wipe %r: it contains things %s didn't create (%s). "
+                    "Move them out or pick another folder." % (dest, APP_NAME, ", ".join(foreign[:5])))
             _wipe_contents(dest)
     else:
         os.makedirs(dest)

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pitch</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/pitch.css">
+</head>
+<body class="pitch">
+  <main id="deck" aria-live="polite"></main>
+  <nav class="deck-nav" aria-label="Slides">
+    <button id="prev" aria-label="Previous slide">←</button>
+    <span id="dots"></span>
+    <button id="next" aria-label="Next slide">→</button>
+  </nav>
+  <div class="deck-hint">← → to move · F fullscreen · A opens the app</div>
+  <script src="/pitch.js"></script>
+</body>
+</html>

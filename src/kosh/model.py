@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from . import APP_NAME
+
 # Health statuses, worst-last. The UI colours them; the CLI groups by them.
 INDEXED = "indexed"     # searchable, nothing to report
 WARNING = "warning"     # searchable, but we had to do something (decode guess, truncation...)
@@ -27,19 +29,19 @@ REASONS: Dict[str, str] = {
     "whitespace_only": "Only spaces or blank lines, nothing to search.",
     "binary": "Binary data (contains NUL bytes), not text.",
     "disguised": "The name says text, but the content is a different format.",
-    "permission_denied": "Permission denied. Kosh can't open it (check the file's permissions).",
+    "permission_denied": f"Permission denied. {APP_NAME} can't open it (check the file's permissions).",
     "not_regular": "Not a regular file (named pipe, socket or device); opening it could hang.",
     "broken_symlink": "Shortcut (symlink) pointing at a file that doesn't exist.",
     "symlink_loop": "Shortcut (symlink) loop that points back at itself.",
-    "vanished": "Deleted or moved while Kosh was scanning.",
-    "unsupported": "File type Kosh doesn't read yet.",
+    "vanished": f"Deleted or moved while {APP_NAME} was scanning.",
+    "unsupported": f"File type {APP_NAME} doesn't read yet.",
     "corrupt": "Damaged file; it couldn't be parsed.",
     "plugin_missing": "Needs an optional plugin that isn't installed.",
     "read_error": "The operating system reported an error while reading it.",
     "too_many_files": "Folder limit reached; this file was not scanned.",
-    "too_deep": "Nested too deeply; Kosh stopped descending here.",
+    "too_deep": f"Nested too deeply; {APP_NAME} stopped descending here.",
     "hidden": "Hidden file or folder (name starts with a dot).",
-    "ignored_dir": "Inside a folder Kosh skips by default (.git, node_modules, caches).",
+    "ignored_dir": f"Inside a folder {APP_NAME} skips by default (.git, node_modules, caches).",
     "os_metadata": "Operating-system metadata file (.DS_Store, ._ AppleDouble, Thumbs.db).",
     "duplicate": "Same file as one already indexed (reached through a shortcut).",
     "outside_folder": "Shortcut (symlink) to a file outside this folder; not followed, so search stays inside the folder you chose.",

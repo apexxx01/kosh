@@ -20,7 +20,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from . import APP_SLUG, __version__
+from . import APP_NAME, APP_SLUG, __version__
 from . import extractors as _ext  # registers all extractors  # noqa: F401
 from .extractors import BINARY_EXTS, extract_unknown, get_extractor
 from .model import (EMPTY, IGNORED, INDEXED, REASONS, SKIPPED, STATUSES, WARNING, ExtractedDoc,
@@ -104,14 +104,14 @@ class Engine:
                             f"terminal to paste its exact path.")
         if os.path.isdir(path):
             if not os.access(path, os.R_OK | os.X_OK):
-                raise RootError(f"Kosh doesn't have permission to open {path}. On macOS, allow your terminal "
+                raise RootError(f"{APP_NAME} doesn't have permission to open {path}. On macOS, allow your terminal "
                                 f"under System Settings > Privacy & Security > Files and Folders.")
             return path
         if os.path.isfile(path):
             ext = os.path.splitext(path)[1].lower()
             if get_extractor(path) is not None or ext == "":
                 return path  # a single file (e.g. a mailbox) is a valid source
-            raise RootError(f"'{os.path.basename(path)}' is a file Kosh can't read. Point Kosh at the folder "
+            raise RootError(f"'{os.path.basename(path)}' is a file {APP_NAME} can't read. Point {APP_NAME} at the folder "
                             f"that contains your notes instead.")
         raise RootError(f"'{path}' is not a folder or a regular file.")
 
@@ -496,7 +496,7 @@ class Engine:
                                   "corrected": None, "facets": {"kind": {}, "folder": {}}, "message": None}
         if q.stopwords_only:
             out["message"] = ("Those are all very common words (like 'the' or 'and') that appear everywhere, "
-                              "so Kosh ignores them. Add a more specific word.")
+                              f"so {APP_NAME} ignores them. Add a more specific word.")
             return out
         if q.empty:
             out["message"] = "Type a word or phrase to search." if not q.raw.strip() else \
@@ -570,7 +570,7 @@ class Engine:
         if not base:
             if not out["suggestion"]:
                 out["message"] = "No files match. Try fewer words, a prefix like recur*, or check the Health Report " \
-                                 "for files Kosh couldn't read."
+                                 f"for files {APP_NAME} couldn't read."
             return out
 
         # ---------- phase 2: position bonuses for the top candidates

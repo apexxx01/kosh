@@ -354,3 +354,19 @@ class ApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SingleNameTests(unittest.TestCase):
+    """The product name lives in one constant: a rename is one edit, never a hunt through the UI."""
+
+    def test_name_not_hardcoded(self):
+        import re
+        root = Path(__file__).resolve().parents[1] / "src" / "kosh"
+        offenders = []
+        for p in list(root.glob("*.py")) + list((root / "web").glob("*")):
+            if p.name == "__init__.py" or p.suffix not in (".py", ".js", ".html", ".css"):
+                continue
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r"\bKosh\b", line) and "X-Kosh" not in line and not line.lstrip().startswith(('"""', "#")):
+                    offenders.append(f"{p.name}:{n}")
+        self.assertEqual(offenders, [])
