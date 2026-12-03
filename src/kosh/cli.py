@@ -103,8 +103,9 @@ def _print_receipt(rc: dict, style: Style) -> None:
         if not t.get("matched"):
             print(f"     {t['term']:<16} not found                                  = 0")
             continue
+        form = "" if t.get("exact", True) else f" [only as {'/'.join(t.get('found_as') or ['another form'])}: x{t['variant_factor']}]"
         print(f"     {t['term']:<16} found {t['tf_body']}x body + {t['tf_title']}x title, "
-              f"rarity {t['idf']:.2f} (in {t['df']} docs)  = {t['score']:.2f}")
+              f"rarity {t['idf']:.2f} (in {t['df']} docs){form}  = {t['score']:.2f}")
     if rc.get("of", 1) > 1:
         print(f"     coverage: {rc['matched']} of {rc['of']} words  x{rc['coverage']:.2f}  -> {rc['base']:.2f}")
     for b in rc.get("bonuses", []):
@@ -162,7 +163,14 @@ def cmd_bench(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog=APP_SLUG, description=f"{APP_NAME}: {TAGLINE}")
+    p = argparse.ArgumentParser(
+        prog=APP_SLUG, description=f"{APP_NAME}: {TAGLINE}", formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=f"""examples:
+  {APP_SLUG} serve                          open the app on the bundled demo notes
+  {APP_SLUG} serve ~/Documents/notes        open the app on your own folder
+  {APP_SLUG} search ~/notes "budget meeting" --why
+  {APP_SLUG} doctor ~/notes                 what was indexed, what was skipped and why
+  {APP_SLUG} chaos ./chaos_folder           make a folder of nasty files to test against""")
     p.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     sub = p.add_subparsers(dest="cmd")
 
@@ -178,7 +186,8 @@ def build_parser() -> argparse.ArgumentParser:
     common(s)
     s.set_defaults(func=cmd_serve)
 
-    s = sub.add_parser("search", help="search a folder from the terminal")
+    s = sub.add_parser("search", help="search a folder from the terminal",
+                       description="Search a folder: kosh search FOLDER WORDS...  e.g. kosh search ~/notes budget meeting")
     s.add_argument("folder")
     s.add_argument("query", nargs="+")
     s.add_argument("-n", "--limit", type=int, default=10)

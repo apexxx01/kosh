@@ -90,6 +90,26 @@ class RankingTests(unittest.TestCase):
             self.assertEqual(top(eng, "machine learning")[0], "ml.txt")
             self.assertEqual(top(eng, '"machine learning"'), ["ml.txt"])
 
+    def test_exact_form_beats_other_form(self):
+        tmp, eng = build({"meet.txt": "budget talk. we meet people later",
+                          "meeting.txt": "budget talk. the meeting is later"})
+        with tmp:
+            res = eng.search("budget meeting")["results"]
+            self.assertEqual(res[0]["path"], "meeting.txt")
+            variant = [t for t in res[1]["receipt"]["terms"] if t["term"] == "meeting"][0]
+            self.assertFalse(variant["exact"])
+            self.assertEqual(variant["found_as"], ["meet"])
+            self.assertLess(res[1]["receipt"]["coverage"], 1.0)
+
+    def test_search_instead_disables_autocorrect(self):
+        eng = Engine(DEMO, persist=False)
+        eng.refresh()
+        self.assertIsNotNone(eng.search("recurion")["corrected"])
+        res = eng.search("recurion", correct=False)
+        self.assertIsNone(res["corrected"])
+        self.assertEqual(res["total"], 0)
+        self.assertEqual(res["suggestion"], "recursion")
+
     def test_title_and_filename_boost(self):
         body = "notes about many topics including graphs once"
         tmp, eng = build({"graphs.md": "# Graphs\n" + body, "misc.md": "# Misc\n" + body})

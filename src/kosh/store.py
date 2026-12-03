@@ -17,7 +17,7 @@ from typing import Dict, Iterable, List, Optional
 
 from .registry import stores
 
-FORMAT_VERSION = 3
+FORMAT_VERSION = 4
 
 
 @stores.register("memory", label="In-memory positional index (JSON on disk)")
@@ -133,6 +133,14 @@ class MemoryStore:
     def surfaces(self) -> Dict[str, int]:
         return self.surface_df
 
+    def has_surface(self, doc_id: int, surface: str) -> bool:
+        """Does the document contain this exact word form (not just a variant of it)?"""
+        lst = self.doc_surfaces.get(doc_id)
+        if not lst:
+            return False
+        i = bisect.bisect_left(lst, surface)
+        return i < len(lst) and lst[i] == surface
+
     def term_count(self) -> int:
         return len(self.postings)
 
@@ -146,6 +154,7 @@ class MemoryStore:
             "checkpoints": self.checkpoints,
             "postings": self.postings,
             "titles": self.titles,
+            "surfaces": self.doc_surfaces,
         }
 
     @classmethod
@@ -169,10 +178,8 @@ class MemoryStore:
                     lst.append(term)
         for d in s.doc_terms:
             s.doc_terms[d] = sorted(set(s.doc_terms[d]))
-        from .text import tokenize, is_stop
-        for d, text in s.texts.items():
-            surf = sorted({t.surface for t in tokenize(text) if not is_stop(t.surface)})
-            s.doc_surfaces[d] = surf
+        s.doc_surfaces = {int(k): v for k, v in data["surfaces"].items()}
+        for surf in s.doc_surfaces.values():
             for w in surf:
                 s.surface_df[w] = s.surface_df.get(w, 0) + 1
         s.total_len = sum(m.get("length", 0) for m in s.meta.values())

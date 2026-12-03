@@ -39,6 +39,8 @@ PHRASE_WEIGHT = 0.25     # +25% when they appear in exactly your order...
 PHRASE_EXTRA = 0.05      # ...+5% for each further occurrence
 PHRASE_EXTRA_CAP = 5     # (capped at +50% in total)
 COVERAGE_POWER = 1.5     # matched 1 of 2 words -> x0.35
+VARIANT_FACTOR = 0.6     # 'meet' when you typed 'meeting': still found, counted x0.6...
+VARIANT_COVERAGE = 0.5   # ...and as half a word when checking 'did the file have all my words?'
 PHASE2_TOP = 200
 VIEWER_MAX_CHARS = 1_500_000
 
@@ -54,12 +56,12 @@ def default_index_dir() -> str:
 
 class Unit:
     """One scoreable alternative inside a query group (a word, a prefix expansion or a phrase)."""
-    __slots__ = ("label", "body", "title", "df", "idf", "stems", "kind")
+    __slots__ = ("label", "body", "title", "df", "idf", "stems", "kind", "surface")
 
     def __init__(self, label: str, body: Dict[int, int], title: Dict[int, int], df: int, idf: float,
-                 stems: List[str], kind: str) -> None:
+                 stems: List[str], kind: str, surface: str = "") -> None:
         self.label, self.body, self.title, self.df, self.idf = label, body, title, df, idf
-        self.stems, self.kind = stems, kind
+        self.stems, self.kind, self.surface = stems, kind, surface
 
 
 class Engine:
@@ -340,7 +342,7 @@ class Engine:
 
     # ================================================================ search
     def search(self, raw: str, limit: int = 20, offset: int = 0, sort: str = "relevance",
-               ranker: Optional[str] = None, _allow_correction: bool = True) -> Dict[str, object]:
+               ranker: Optional[str] = None, correct: bool = True) -> Dict[str, object]:
         t0 = time.perf_counter()
         limit = max(1, min(int(limit or 20), 200))
         offset = max(0, int(offset or 0))
@@ -348,7 +350,7 @@ class Engine:
         q = parse(raw if isinstance(raw, str) else "")
         with self.lock:
             out = self._search_locked(q, rk, limit, offset, sort)
-            if _allow_correction and out["total"] == 0 and out.get("suggestion"):
+            if correct and out["total"] == 0 and out.get("suggestion"):
                 fixed = self._search_locked(parse(out["suggestion"]), rk, limit, offset, sort)
                 if fixed["total"] > 0:
                     fixed["corrected"] = {"from": raw, "to": out["suggestion"]}
@@ -380,7 +382,7 @@ class Engine:
                 elif isinstance(alt, Term):
                     df = st.df(alt.stem)
                     units.append(Unit(alt.surface, st.body_tf(alt.stem), st.title_tf(alt.stem), df,
-                                      rk.idf(n, df), [alt.stem], "word"))
+                                      rk.idf(n, df), [alt.stem], "word", alt.surface))
                 else:
                     counts = self._phrase_counts(alt)
                     idf = sum(rk.idf(n, st.df(s)) for s, _ in alt.terms)
@@ -468,12 +470,16 @@ class Engine:
                     tf_t = u.title.get(d, 0) if u.kind != "phrase" else 0
                     tf_eff = tf_b + TITLE_WEIGHT * tf_t
                     s, det = rk.term_score(tf_eff, u.idf, meta["length"], avgdl)
+                    exact = True
+                    if u.kind == "word" and u.surface and not st.has_surface(d, u.surface):
+                        exact = False   # only a different form of the word (stemming) matched
+                        s *= VARIANT_FACTOR
                     row = scores.get(d)
                     if row is None:
                         row = scores[d] = [None] * n_groups
                     cur = row[gi]
                     if cur is None or s > cur[0]:
-                        det = dict(det, tf_body=tf_b, tf_title=tf_t, tf_eff=tf_eff)
+                        det = dict(det, tf_body=tf_b, tf_title=tf_t, tf_eff=tf_eff, exact=exact)
                         row[gi] = (s, u, tf_eff, det)
 
         if not groups:  # filter-only query: list everything that passes the filters
@@ -492,7 +498,7 @@ class Engine:
             kind_facet[meta["kind"]] = kind_facet.get(meta["kind"], 0) + 1
             if "type" in q.filters and meta["kind"] not in q.filters["type"]:  # type: ignore[operator]
                 continue
-            matched = sum(1 for c in row if c is not None)
+            matched = _matched(row)
             raw_sum = sum(c[0] for c in row if c is not None)
             cov = (matched / n_groups) ** COVERAGE_POWER if n_groups else 1.0
             base.append((raw_sum * cov, d))
@@ -576,8 +582,10 @@ class Engine:
             terms.append({"term": label, "matched": True, "via": u.label, "kind": u.kind,
                           "tf_body": det["tf_body"], "tf_title": det["tf_title"], "tf_eff": round(tf_eff, 3),
                           "df": u.df, "idf": round(u.idf, 4), "tf_part": det["tf_part"],
-                          "length_factor": det["length_factor"], "score": round(s, 4)})
-        matched = sum(1 for c in row if c is not None)
+                          "length_factor": det["length_factor"], "exact": det.get("exact", True),
+                          "found_as": [] if det.get("exact", True) else self._forms(d, u.stems[0]),
+                          "variant_factor": VARIANT_FACTOR, "score": round(s, 4)})
+        matched = _matched(row)
         cov = (matched / n_groups) ** COVERAGE_POWER if n_groups else 1.0
         base_score = raw_sum * cov
         bonuses = []
@@ -607,9 +615,22 @@ class Engine:
                 times = "once" if hits == 1 else f"{hits} times"
                 bonuses.append({"label": f"exact phrase, in your order ({times})", "value": round(w * base_score, 4)})
         total = base_score + sum(b["value"] for b in bonuses)
-        return {"terms": terms, "matched": matched, "of": n_groups, "coverage": round(cov, 4),
+        return {"terms": terms, "matched": round(matched, 2), "of": n_groups, "coverage": round(cov, 4),
                 "base": round(base_score, 4), "bonuses": bonuses, "total": round(total, 4),
                 "ranker": self.ranker_name, "avgdl": round(st.avgdl, 1), "length": st.meta[d]["length"]}
+
+    def _forms(self, d: int, stem_: str) -> List[str]:
+        """The word forms in document d that reduce to this stem (for the receipt)."""
+        import bisect
+        from .text import stem as _stem
+        surf = self.store.doc_surfaces.get(d, [])
+        i = bisect.bisect_left(surf, stem_[:3])
+        out = []
+        while i < len(surf) and surf[i].startswith(stem_[:3]) and len(out) < 3:
+            if _stem(surf[i]) == stem_:
+                out.append(surf[i])
+            i += 1
+        return out
 
     def _suggest(self, q: Query, groups: List[List[Unit]]) -> Optional[str]:
         fixes: Dict[str, str] = {}
@@ -676,6 +697,11 @@ class Engine:
                     "kinds": kinds, "ranker": self.ranker_name, "last_scan": self.last_scan,
                     "generation": self.generation, "index_file": self._cache_path() if self.persist else None,
                     "persist_error": self.persist_error}
+
+
+def _matched(row) -> float:
+    """How many query words a document has: 1 each when exact, a half when only another form matched."""
+    return sum((1.0 if c[3].get("exact", True) else VARIANT_COVERAGE) for c in row if c is not None)
 
 
 def _min_window(lists: List[List[int]]) -> int:
