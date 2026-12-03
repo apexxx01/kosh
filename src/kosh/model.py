@@ -42,6 +42,8 @@ REASONS: Dict[str, str] = {
     "ignored_dir": "Inside a folder Kosh skips by default (.git, node_modules, caches).",
     "os_metadata": "Operating-system metadata file (.DS_Store, ._ AppleDouble, Thumbs.db).",
     "duplicate": "Same file as one already indexed (reached through a shortcut).",
+    "outside_folder": "Shortcut (symlink) to a file outside this folder; not followed, so search stays inside the folder you chose.",
+    "partial": "Partly damaged: the readable parts were indexed, the rest was skipped.",
     "dir_symlink": "Shortcut to a folder; not followed, so loops can't trap the scan.",
 }
 

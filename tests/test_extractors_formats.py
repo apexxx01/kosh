@@ -162,7 +162,7 @@ class MboxTests(unittest.TestCase):
         )
         docs = extract_mbox("m.mbox", raw(data))
         self.assertEqual([d.sub_id for d in docs], ["1", "3"])
-        self.assertEqual(docs[0].warnings, [("corrupt", "1 message(s) could not be parsed")])
+        self.assertEqual(docs[0].warnings, [("partial", "1 message(s) could not be parsed")])
         self.assertEqual(docs[1].warnings, [])
 
     def test_no_messages(self) -> None:

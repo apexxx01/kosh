@@ -85,6 +85,8 @@ class Engine:
         self.generation = 0                      # bumps whenever the index changes
         self._speller: Optional[Speller] = None
         self._loaded_from_cache = False
+        self.root_missing = False
+        self._unsaved = False
         if persist:
             self._load_cache()
 
@@ -126,21 +128,27 @@ class Engine:
         return f"{FORMAT_VERSION}|{__version__}|{self.max_bytes}|{int(self.include_hidden)}|{self.max_files}"
 
     def _load_cache(self) -> None:
+        """Load the saved index. File format: one JSON header line (with a SHA-256 of the body), then the
+        body. Anything unexpected (corrupt, truncated, tampered, old format) means: rebuild from scratch."""
         path = self._cache_path()
         if not os.path.exists(path):
             return
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if data.get("root") != self.root or data.get("settings") != self._settings_sig():
-                raise ValueError("cache was built with different settings")
+            with open(path, "rb") as f:
+                header = json.loads(f.readline().decode("utf-8"))
+                body = f.read()
+            if not isinstance(header, dict) or header.get("root") != self.root \
+                    or header.get("settings") != self._settings_sig():
+                raise ValueError("cache was built for a different folder or settings")
+            if hashlib.sha256(body).hexdigest() != header.get("sha256"):
+                raise ValueError("checksum mismatch")
+            data = json.loads(body.decode("utf-8"))
             store = MemoryStore.from_json(data["store"])
             files = data["files"]
-            if not isinstance(files, dict):
-                raise ValueError("bad files table")
+            _validate(store, files)
             self.store, self.files = store, files
             self._loaded_from_cache = True
-        except Exception as e:  # corrupt, truncated, old format, wrong types: rebuild
+        except Exception as e:  # never trust the cache more than the files themselves
             self.notes.append(f"Saved index was unreadable ({type(e).__name__}); rebuilt it from scratch.")
             self.store, self.files = MemoryStore(), {}
             try:
@@ -152,29 +160,42 @@ class Engine:
         if not self.persist:
             return False
         path = self._cache_path()
+        tmp = None
         try:
             os.makedirs(self.index_dir, exist_ok=True)
-            with self.lock:
-                payload = {"root": self.root, "settings": self._settings_sig(),
-                           "files": self.files, "store": self.store.to_json()}
-                fd, tmp = tempfile.mkstemp(dir=self.index_dir, prefix=".tmp-", suffix=".json")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-                os.replace(tmp, path)   # atomic: a crash mid-write never leaves a half index
-            finally:
-                if os.path.exists(tmp):
-                    os.remove(tmp)
+            with self.lock:  # serialise a consistent snapshot; the live index may change right after
+                body = json.dumps({"files": self.files, "store": self.store.to_json()}, ensure_ascii=False,
+                                  separators=(",", ":")).encode("utf-8")
+                self._unsaved = False
+            header = json.dumps({"root": self.root, "settings": self._settings_sig(),
+                                 "sha256": hashlib.sha256(body).hexdigest()}, ensure_ascii=False).encode("utf-8")
+            fd, tmp = tempfile.mkstemp(dir=self.index_dir, prefix=".tmp-", suffix=".json")
+            with os.fdopen(fd, "wb") as f:
+                f.write(header + b"\n" + body)
+            os.replace(tmp, path)   # atomic: a crash mid-write never leaves a half index
+            tmp = None
             self.persist_error = None
             return True
         except OSError as e:
+            self._unsaved = True
             self.persist_error = (f"Index not saved ({e.strerror or e}); search still works, it will just "
                                   f"re-index next time.")
             return False
+        finally:
+            if tmp and os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
 
     # ================================================================ indexing
-    def refresh(self, progress: Optional[Callable[[int, str], None]] = None) -> Dict[str, object]:
+    def refresh(self, progress: Optional[Callable[[int, str], None]] = None, save: bool = True) -> Dict[str, object]:
         """Scan the source; (re)index only new or changed files; drop deleted ones."""
+        if not os.path.exists(self.root):
+            self.root_missing = True
+            raise RootError(f"The folder {self.root} was moved or deleted. Results shown are from the last "
+                            f"scan; choose another folder or put it back.")
+        self.root_missing = False
         t0 = time.perf_counter()
         seen: Set[str] = set()
         added = changed = removed = unchanged = 0
@@ -187,8 +208,10 @@ class Engine:
             rel = entry.rel_path
             seen.add(rel)
             if entry.outcome is not None:
-                with self.lock:
-                    self._set_file(rel, None, entry.outcome, [])
+                old = self.files.get(rel)
+                if old is None or old.get("outcome", {}).get("code") != entry.outcome.code or old.get("docs"):
+                    with self.lock:
+                        self._set_file(rel, None, entry.outcome, [])
                 continue
             if entry.is_link:
                 links.append(entry)
@@ -205,15 +228,22 @@ class Engine:
                 added += 1
             else:
                 changed += 1
+        root_real = os.path.realpath(self.root)
         for entry in links:
             rel = entry.rel_path
             target = os.path.realpath(entry.abs_path)
-            root_real = os.path.realpath(self.root)
+            if os.path.exists(entry.abs_path) and not target.startswith(root_real + os.sep):
+                # A shortcut to /etc/passwd must not make that file searchable here.
+                with self.lock:
+                    if (self.files.get(rel) or {}).get("outcome", {}).get("code") != "outside_folder":
+                        self._set_file(rel, None, FileOutcome(rel, SKIPPED, "outside_folder", "points to " + target), [])
+                continue
             if target.startswith(root_real + os.sep):
                 target_rel = os.path.relpath(target, root_real).replace(os.sep, "/")
                 if target_rel in self.files and self.files[target_rel].get("docs"):
                     with self.lock:
-                        self._set_file(rel, None, FileOutcome(rel, IGNORED, "duplicate", "same as " + target_rel), [])
+                        if (self.files.get(rel) or {}).get("outcome", {}).get("code") != "duplicate":
+                            self._set_file(rel, None, FileOutcome(rel, IGNORED, "duplicate", "same as " + target_rel), [])
                     continue
             key = self._file_key(entry.abs_path)
             old = self.files.get(rel)
@@ -239,8 +269,10 @@ class Engine:
         self.last_scan = {"added": added, "changed": changed, "removed": removed, "unchanged": unchanged,
                           "seconds": round(elapsed, 4), "at": time.time()}
         if dirty:
-            self.save()
+            self._unsaved = True
             self._loaded_from_cache = True
+            if save:
+                self.save()
         return self.last_scan
 
     @staticmethod
@@ -249,7 +281,11 @@ class Engine:
             st = os.stat(path)
             return [st.st_mtime_ns, st.st_size, st.st_ino]
         except OSError:
-            return None
+            try:  # broken link or loop: key on the link itself so it isn't re-read every scan
+                st = os.lstat(path)
+                return [st.st_mtime_ns, -1, st.st_ino]
+            except OSError:
+                return None
 
     def _set_file(self, rel: str, key, outcome: FileOutcome, docs: List[Tuple[ExtractedDoc, dict]]) -> None:
         old = self.files.get(rel)
@@ -692,12 +728,34 @@ class Engine:
         with self.lock:
             kinds: Dict[str, int] = {}
             for m in self.store.docs():
-                kinds[m["kind"]] = kinds.get(m["kind"], 0) + 1
+                kinds[m.get("kind", "note")] = kinds.get(m.get("kind", "note"), 0) + 1
             return {"root": self.root, "docs": self.store.n_docs, "files": len(self.files),
                     "terms": self.store.term_count(), "avg_words": round(self.store.avgdl, 1),
                     "kinds": kinds, "ranker": self.ranker_name, "last_scan": self.last_scan,
                     "generation": self.generation, "index_file": self._cache_path() if self.persist else None,
+                    "root_missing": self.root_missing,
                     "persist_error": self.persist_error}
+
+
+def _validate(store: MemoryStore, files: dict) -> None:
+    """Structural checks on a loaded index (cheap: proportional to documents, not words)."""
+    if not isinstance(files, dict):
+        raise ValueError("bad files table")
+    need = {"path": str, "name": str, "kind": str, "ext": str, "length": int, "size": int}
+    for d, m in store.meta.items():
+        if not isinstance(m, dict) or any(not isinstance(m.get(k), t) for k, t in need.items()):
+            raise ValueError(f"bad document record {d}")
+        if not isinstance(store.texts.get(d), str):
+            raise ValueError(f"missing text for document {d}")
+    ids = set(store.meta)
+    for table in (store.postings, store.titles):
+        for term, plist in table.items():
+            if not isinstance(plist, dict) or not ids.issuperset(plist):
+                raise ValueError(f"posting list for {term!r} points at unknown documents")
+    for rel, f in files.items():
+        if not isinstance(f, dict) or not isinstance(f.get("outcome"), dict) or \
+                not ids.issuperset(f.get("docs") or []):
+            raise ValueError(f"bad file record {rel!r}")
 
 
 def _matched(row) -> float:

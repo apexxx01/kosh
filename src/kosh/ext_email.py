@@ -192,5 +192,5 @@ def extract_mbox(path: str, raw: RawFile) -> List[ExtractedDoc]:
     if not docs:
         raise Skip(SKIPPED, "corrupt", "no messages found")
     if failures:
-        docs[0].warnings.append(("corrupt", "%d message(s) could not be parsed" % failures))
+        docs[0].warnings.append(("partial", "%d message(s) could not be parsed" % failures))
     return docs
