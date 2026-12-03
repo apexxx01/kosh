@@ -137,6 +137,13 @@ class ChaosSafetyTests(unittest.TestCase):
             second = chaos.build(dest, big_file_mb=1)
             self.assertEqual(set(first), set(second))
 
+    def test_marker_from_older_version_is_still_rebuildable(self):
+        with tempfile.TemporaryDirectory() as base:
+            dest = os.path.join(base, "chaos")
+            chaos.build(dest, big_file_mb=1)
+            Path(dest, chaos.MARKER).write_text("This folder is generated test data and may be wiped at any time.\n")
+            self.assertTrue(chaos.build(dest, big_file_mb=1))
+
     def test_refuses_symlinked_destination(self):
         with tempfile.TemporaryDirectory() as base:
             real = os.path.join(base, "real")

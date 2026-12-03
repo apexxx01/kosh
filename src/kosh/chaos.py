@@ -364,8 +364,10 @@ def build(dest: str, big_file_mb: int = 12) -> dict:
                     "refusing to wipe %r: it is not empty and has no %s marker"
                     % (dest, MARKER))
             # Only ever delete what we created last time; anything you added yourself stops the wipe.
-            created = set(_read_manifest(marker))
-            foreign = sorted(present - created - {MARKER})
+            manifest = _read_manifest(marker)
+            # A marker without a manifest was written by an older version, which always wiped the folder;
+            # keep that behaviour for it. With a manifest, only what we created may be deleted.
+            foreign = [] if manifest is None else sorted(present - set(manifest) - {MARKER})
             if foreign:
                 raise ValueError(
                     "refusing to wipe %r: it contains things %s didn't create (%s). "
@@ -389,14 +391,17 @@ def build(dest: str, big_file_mb: int = 12) -> dict:
     return dict(EXPECTED)
 
 
-def _read_manifest(marker: str) -> list:
+def _read_manifest(marker: str):
+    """Names this generator created last time, or None for a marker from a version without manifests."""
     try:
         with open(marker, "r", encoding="utf-8") as fh:
-            lines = fh.read().split("created:\n", 1)
+            parts = fh.read().split("created:\n", 1)
     except (OSError, UnicodeDecodeError):
         return []
+    if len(parts) != 2:
+        return None
     out = []
-    for line in (lines[1].splitlines() if len(lines) == 2 else []):
+    for line in parts[1].splitlines():
         try:
             out.append(json.loads(line))
         except ValueError:
