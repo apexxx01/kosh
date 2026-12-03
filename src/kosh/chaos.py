@@ -11,6 +11,7 @@ what a correct search tool should report for each entry that was created.
 from __future__ import annotations
 
 import gzip
+import json
 import os
 import shutil
 import stat
@@ -348,14 +349,25 @@ def build(dest: str, big_file_mb: int = 12) -> dict:
     ``.kosh-chaos`` marker (so a real folder is never wiped).
     """
     dest = os.fspath(dest)
+    if os.path.islink(dest):
+        raise ValueError("refusing to use %r: it is a shortcut (symlink); give a real folder" % dest)
     if os.path.lexists(dest) and not os.path.isdir(dest):
         raise ValueError("destination exists and is not a folder: %s" % dest)
     if os.path.isdir(dest):
-        if os.listdir(dest):
-            if not os.path.lexists(os.path.join(dest, MARKER)):
+        present = set(os.listdir(dest))
+        if present:
+            marker = os.path.join(dest, MARKER)
+            if not os.path.lexists(marker):
                 raise ValueError(
                     "refusing to wipe %r: it is not empty and has no %s marker"
                     % (dest, MARKER))
+            # Only ever delete what we created last time; anything you added yourself stops the wipe.
+            created = set(_read_manifest(marker))
+            foreign = sorted(present - created - {MARKER})
+            if foreign:
+                raise ValueError(
+                    "refusing to wipe %r: it contains things Kosh didn't create (%s). "
+                    "Move them out or pick another folder." % (dest, ", ".join(foreign[:5])))
             _wipe_contents(dest)
     else:
         os.makedirs(dest)
@@ -369,4 +381,22 @@ def build(dest: str, big_file_mb: int = 12) -> dict:
     _empty_files(dest)
     _skipped_files(dest)
     _ignored_files(dest)
+    names = sorted(n for n in os.listdir(dest) if n != MARKER)
+    with open(os.path.join(dest, MARKER), "a", encoding="utf-8") as fh:
+        fh.write("created:\n" + "".join(json.dumps(n) + "\n" for n in names))
     return dict(EXPECTED)
+
+
+def _read_manifest(marker: str) -> list:
+    try:
+        with open(marker, "r", encoding="utf-8") as fh:
+            lines = fh.read().split("created:\n", 1)
+    except (OSError, UnicodeDecodeError):
+        return []
+    out = []
+    for line in (lines[1].splitlines() if len(lines) == 2 else []):
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out

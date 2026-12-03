@@ -134,15 +134,20 @@ class ChaosGeneratorTest(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(second, third)
 
-    def test_wipe_removes_stale_and_locked_dir(self):
+    def test_foreign_entry_stops_the_wipe(self):
+        # Anything the generator didn't create (even a locked folder) is kept, and the rebuild refuses.
         chaos.build(self.dest, big_file_mb=1)
         stale = os.path.join(self.dest, "stale_dir")
         os.makedirs(stale)
         with open(os.path.join(stale, "x.txt"), "w") as fh:
             fh.write("x")
         os.chmod(stale, 0)
-        chaos.build(self.dest, big_file_mb=1)
-        self.assertFalse(os.path.exists(stale))
+        try:
+            with self.assertRaises(ValueError):
+                chaos.build(self.dest, big_file_mb=1)
+            self.assertTrue(os.path.exists(stale))
+        finally:
+            os.chmod(stale, 0o700)
 
     def test_wipe_does_not_follow_symlinks(self):
         outside = os.path.join(self._tmp.name, "outside")
@@ -155,7 +160,11 @@ class ChaosGeneratorTest(unittest.TestCase):
             os.symlink(outside, os.path.join(self.dest, "link_to_outside"))
         except OSError:
             self.skipTest("symlinks not permitted")
-        chaos.build(self.dest, big_file_mb=1)
+        with self.assertRaises(ValueError):
+            chaos.build(self.dest, big_file_mb=1)
+        self.assertTrue(os.path.exists(keep))
+        os.unlink(os.path.join(self.dest, "link_to_outside"))
+        chaos.build(self.dest, big_file_mb=1)   # the generator's own symlinks are removed, never followed
         self.assertTrue(os.path.exists(keep))
 
     def test_refuses_non_empty_without_marker(self):
