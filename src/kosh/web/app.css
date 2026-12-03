@@ -77,7 +77,12 @@ code, kbd, pre { font-family: var(--mono); }
 .facet.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .facet .n { color: var(--muted); margin-left: 4px; }
 .facet.on .n { color: inherit; opacity: .8; }
-.export { display: flex; gap: 6px; }
+.export { display: flex; gap: 6px; align-items: center; }
+.more-opts { position: relative; }
+.more-opts summary { cursor: pointer; color: var(--muted); list-style: none; border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; background: var(--bg-soft); }
+.more-opts summary::-webkit-details-marker { display: none; }
+.more-opts[open] summary { color: var(--fg); }
+.more-body { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.12); min-width: 220px; }
 .link-btn { text-decoration: none; color: var(--fg); padding: 3px 10px; }
 .summary { margin: 10px 4px; color: var(--muted); font-size: var(--fs-small); min-height: 1.5em; }
 .summary b { color: var(--fg); }

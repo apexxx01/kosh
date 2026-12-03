@@ -176,7 +176,9 @@ async function runSearch(pushUrl) {
   const id = ++S.reqId;
   let res;
   try {
-    res = await api("/api/search", { q: S.q, sort: S.sort, ranker: S.ranker, limit: 30 });
+    const exact = S.exactOnce ? "1" : "";
+    S.exactOnce = false;
+    res = await api("/api/search", { q: S.q, sort: S.sort, ranker: S.ranker, limit: 30, exact });
   } catch (e) {
     if (id === S.reqId) renderError(e.message);
     return;
@@ -243,7 +245,10 @@ function renderResults(res) {
     f.appendChild(el("b", "", res.corrected.from));
     f.appendChild(document.createTextNode(". Showing results for "));
     f.appendChild(el("b", "", res.corrected.to));
-    f.appendChild(document.createTextNode(" instead."));
+    f.appendChild(document.createTextNode(". "));
+    const inst = el("button", "linkish", "Search instead for " + res.corrected.from);
+    inst.onclick = () => { S.exactOnce = true; runSearch(true); };
+    f.appendChild(inst);
     showBanner("warn", f);
   } else if (res.suggestion) {
     const f = document.createDocumentFragment();
@@ -413,12 +418,13 @@ function toggleReceipt(row, r) {
     const where = [];
     if (t.tf_body) where.push(`${t.tf_body}× in text`);
     if (t.tf_title) where.push(`${t.tf_title}× in name/title (counts double)`);
-    const via = t.via && t.via !== t.term ? ` via ${t.via}` : "";
+    let via = t.via && t.via !== t.term ? ` via ${t.via}` : "";
+    if (t.exact === false) via += ` (only as “${(t.found_as || []).join("”, “") || "another form"}”, counted ×${t.variant_factor})`;
     add([[`“${t.term}”${via}`, "", color],
       [`${where.join(" + ")} · rarity ${t.idf.toFixed(2)} (in ${t.df} of ${S.status ? S.status.docs : "?"} docs) · length ×${t.length_factor.toFixed(2)} of average`, ""],
       [t.score.toFixed(2), "num"]]);
   });
-  if (rc.of > 1) add([["Coverage", ""], [`matched ${rc.matched} of ${rc.of} search words → ×${rc.coverage.toFixed(2)}`, ""], [rc.base.toFixed(2), "num"]]);
+  if (rc.of > 1) add([["Coverage", ""], [`has ${rc.matched} of your ${rc.of} words (a different form counts as half) → ×${rc.coverage.toFixed(2)}`, ""], [rc.base.toFixed(2), "num"]]);
   rc.bonuses.forEach((b) => add([["Bonus", ""], [b.label, ""], ["+" + b.value.toFixed(2), "num"]]));
   add([["Total", ""], ["", ""], [rc.total.toFixed(2), "num"]], "total");
   box.appendChild(tbl);
@@ -505,7 +511,7 @@ async function openHealth() {
   stat("empty", "empty", c.empty);
   stat("skipped", "couldn't be read", c.skipped);
   stat("ignored", "ignored on purpose", c.ignored);
-  stat("indexed", "searchable documents", h.docs);
+  stat("indexed", "searchable documents (each email in a mailbox counts)", h.docs);
   stat("indexed", "crashes", 0);
   const rowsBox = $("#hRows");
   rowsBox.textContent = "";

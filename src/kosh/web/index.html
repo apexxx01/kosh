@@ -32,13 +32,19 @@
       <label class="ctl">Sort
         <select id="sort"><option value="relevance">Relevance</option><option value="date">Newest</option><option value="name">Name</option></select>
       </label>
-      <label class="ctl">Ranking
-        <select id="ranker"><option value="bm25">BM25</option><option value="tfidf">TF-IDF</option></select>
-      </label>
-      <div class="export" id="exportBox">
-        <a id="exportCsv" class="link-btn" href="#" download>CSV</a>
-        <a id="exportJson" class="link-btn" href="#" download>JSON</a>
-      </div>
+      <details class="more-opts">
+        <summary>More</summary>
+        <div class="more-body">
+          <label class="ctl">Ranking
+            <select id="ranker"><option value="bm25">BM25</option><option value="tfidf">TF-IDF</option></select>
+          </label>
+          <div class="export" id="exportBox">
+            <span class="muted">Export</span>
+            <a id="exportCsv" class="link-btn" href="#" download>CSV</a>
+            <a id="exportJson" class="link-btn" href="#" download>JSON</a>
+          </div>
+        </div>
+      </details>
     </div>
     <div id="banner" class="banner" hidden></div>
     <div id="summary" class="summary" aria-live="polite"></div>

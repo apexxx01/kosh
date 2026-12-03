@@ -23,13 +23,18 @@ Rather not install anything? From the cloned folder: `PYTHONPATH=src python3 -m 
 
 The app opens at http://127.0.0.1:8765 (if that port is busy it picks the next free one). Press `?` in the app for keyboard shortcuts.
 
-## Command line
+## Try it in 60 seconds
+
+The bundled demo is a fictional student's messy semester folder (notes, a 52-email mailbox, Word docs, saved web pages) at `src/kosh/demo/semester`.
 
 ```bash
-kosh search ~/notes "budget meeting" --why    # ranked results + score receipt
-kosh doctor ~/notes                           # Health Report: what was skipped and why
-kosh chaos ./chaos_folder                     # build a folder of nasty files to test against
+kosh search src/kosh/demo/semester recursion --why   # ranked results + the score receipt
+kosh search src/kosh/demo/semester recurion          # typo: auto-corrected
+kosh chaos ./chaos_folder                            # build a folder of nasty files...
+kosh doctor ./chaos_folder                           # ...and see the Health Report instead of a crash
 ```
+
+In the app: click the folder chip (or press `F`) and choose **Chaos folder** to do the same thing visually, or paste the path of any folder on your computer.
 
 Query syntax: `"exact phrase"`, `-exclude`, `invoice OR bill`, `recur*`, `type:email`, `in:lectures`, `filename:budget`, `after:2024-09-01`.
 

@@ -265,7 +265,8 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
                 return
             if path == "/api/search":
                 res = eng.search(qs.get("q", ""), limit=_int(qs.get("limit"), 20), offset=_int(qs.get("offset"), 0),
-                                 sort=qs.get("sort", "relevance"), ranker=qs.get("ranker") or None)
+                                 sort=qs.get("sort", "relevance"), ranker=qs.get("ranker") or None,
+                                 correct=qs.get("exact") not in ("1", "true"))
                 return self._json(res)
             if path == "/api/doc":
                 doc = eng.document(_int(qs.get("id"), -1), qs.get("q", ""))
