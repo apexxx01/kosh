@@ -29,3 +29,5 @@ scratch/
 .idea/
 
 .venv/
+bench/corpora/
+receipts.tmp.json
