@@ -29,6 +29,14 @@
     <div class="controls" id="controls">
       <div class="facets" id="facets"></div>
       <div class="spacer"></div>
+      <label class="ctl">Date
+        <select id="when">
+          <option value="">Any time</option>
+          <option value="7">Past week</option>
+          <option value="30">Past month</option>
+          <option value="365">Past year</option>
+        </select>
+      </label>
       <label class="ctl">Sort
         <select id="sort"><option value="relevance">Relevance</option><option value="date">Newest</option><option value="name">Name</option></select>
       </label>
@@ -46,6 +54,7 @@
         </div>
       </details>
     </div>
+    <div class="folder-facets" id="folderFacets"></div>
     <div id="banner" class="banner" hidden></div>
     <div id="summary" class="summary" aria-live="polite"></div>
   </section>

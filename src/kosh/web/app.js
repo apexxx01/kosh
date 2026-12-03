@@ -171,6 +171,7 @@ async function runSearch(pushUrl) {
     history.replaceState(null, "", u);
   }
   updateExportLinks();
+  if (!/\bafter:\S+/.test(S.q)) $("#when").value = "";
   if (!S.status || S.status.state !== "ready") return;
   if (!S.q.trim()) { renderWelcome(); return; }
   const id = ++S.reqId;
@@ -210,6 +211,7 @@ function showBanner(kind, content) {
 function renderWelcome() {
   clearMain();
   $("#facets").textContent = "";
+  $("#folderFacets").textContent = "";
   $("#welcome").hidden = false;
   const n = S.status ? S.status.docs : 0;
   $("#summary").textContent = n ? `${n.toLocaleString()} documents indexed and ready.` : "";
@@ -292,7 +294,32 @@ function renderResults(res) {
   markSel();
 }
 
+function renderFolderFacets(res) {
+  const box = $("#folderFacets");
+  box.textContent = "";
+  const folders = Object.entries((res.facets && res.facets.folder) || {}).filter(([k]) => k !== "(top level)");
+  if (folders.length < 2 && !/\bin:\S+/.test(S.q)) return;
+  const active = new Set((S.q.match(/\bin:(\S+)/g) || []).map((t) => t.slice(3).toLowerCase()));
+  box.appendChild(el("span", "lbl", "Folder"));
+  for (const [name, n] of folders) {
+    const on = active.has(name.toLowerCase());
+    const b = el("button", "facet" + (on ? " on" : ""), "📁 " + name);
+    b.appendChild(el("span", "n", n));
+    // the query language has no spaces in values: use the most distinctive word of the folder name
+    const token = name.split(/\s+/).sort((a, b2) => b2.length - a.length)[0];
+    b.onclick = () => setToken("in", on ? null : token);
+    box.appendChild(b);
+  }
+}
+function setToken(key, value) {
+  const re = new RegExp("\\s*\\b" + key + ":\\S+", "g");
+  let q = $("#q").value.replace(re, "").trim();
+  if (value) q = (q + " " + key + ":" + value).trim();
+  $("#q").value = q;
+  runSearch(true);
+}
 function renderFacets(res) {
+  renderFolderFacets(res);
   const box = $("#facets");
   box.textContent = "";
   const kinds = (res.facets && res.facets.kind) || {};
@@ -582,6 +609,12 @@ function bindEvents() {
   $("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(debounceT); runSearch(true); });
   $("#q").addEventListener("input", scheduleSearch);
   $("#sort").addEventListener("change", () => runSearch(true));
+  $("#when").addEventListener("change", () => {
+    const days = Number($("#when").value);
+    if (!days) { setToken("after", null); return; }
+    const d = new Date(Date.now() - days * 86400000);
+    setToken("after", d.toISOString().slice(0, 10));
+  });
   $("#ranker").addEventListener("change", () => runSearch(true));
   $("#folderChip").onclick = openFolderDlg;
   $("#healthChip").onclick = openHealth;

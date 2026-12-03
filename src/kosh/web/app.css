@@ -75,6 +75,8 @@ code, kbd, pre { font-family: var(--mono); }
 .facets { display: flex; flex-wrap: wrap; gap: 6px; }
 .facet { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-size: var(--fs-small); }
 .facet.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.folder-facets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 4px 0; font-size: var(--fs-small); align-items: center; }
+.folder-facets .lbl { color: var(--muted); margin-right: 2px; }
 .facet .n { color: var(--muted); margin-left: 4px; }
 .facet.on .n { color: inherit; opacity: .8; }
 .export { display: flex; gap: 6px; align-items: center; }

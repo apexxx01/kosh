@@ -424,8 +424,8 @@ class Engine:
                 out.update(self.store.docs_with(alt.stem))
         return out
 
-    def _passes_filters(self, meta: dict, f: Dict[str, object], skip_type: bool = False) -> bool:
-        if not skip_type and "type" in f and meta["kind"] not in f["type"]:  # type: ignore[operator]
+    def _passes_filters(self, meta: dict, f: Dict[str, object], skip: Tuple[str, ...] = ()) -> bool:
+        if "type" not in skip and "type" in f and meta["kind"] not in f["type"]:  # type: ignore[operator]
             return False
         if "ext" in f and meta["ext"] not in f["ext"]:  # type: ignore[operator]
             return False
@@ -433,7 +433,8 @@ class Engine:
             hay = (meta["name"] + " " + (meta.get("title") or "")).casefold()
             if not all(v in hay for v in f["name"]):  # type: ignore[union-attr]
                 return False
-        if "path" in f and not all(v in meta["path"].casefold() for v in f["path"]):  # type: ignore[union-attr]
+        if "path" not in skip and "path" in f and not all(v in meta["path"].casefold()
+                                                          for v in f["path"]):  # type: ignore[union-attr]
             return False
         if "after" in f and (meta.get("date") or 0) < f["after"]:  # type: ignore[operator]
             return False
@@ -488,15 +489,20 @@ class Engine:
         excluded = self._excluded(q) if q.excludes else set()
         required = [gi for gi, g in enumerate(q.groups) if g.required]
         kind_facet: Dict[str, int] = {}
+        folders: Dict[str, int] = {}
         base: List[Tuple[float, int]] = []
         for d, row in scores.items():
             if d in excluded or any(row[gi] is None for gi in required):
                 continue
             meta = st.meta[d]
-            if not self._passes_filters(meta, q.filters, skip_type=True):
-                continue
-            kind_facet[meta["kind"]] = kind_facet.get(meta["kind"], 0) + 1
-            if "type" in q.filters and meta["kind"] not in q.filters["type"]:  # type: ignore[operator]
+            # Each facet counts as if its own filter were off, so you can switch between values.
+            if self._passes_filters(meta, q.filters, skip=("type",)):
+                kind_facet[meta["kind"]] = kind_facet.get(meta["kind"], 0) + 1
+            if self._passes_filters(meta, q.filters, skip=("path",)):
+                p = meta["path"]
+                top = p.split("/", 1)[0] if "/" in p else "(top level)"
+                folders[top] = folders.get(top, 0) + 1
+            if not self._passes_filters(meta, q.filters):
                 continue
             matched = _matched(row)
             raw_sum = sum(c[0] for c in row if c is not None)
@@ -505,11 +511,6 @@ class Engine:
 
         out["total"] = len(base)
         out["facets"]["kind"] = kind_facet  # type: ignore[index]
-        folders: Dict[str, int] = {}
-        for _, d in base:
-            p = st.meta[d]["path"]
-            top = p.split("/", 1)[0] if "/" in p else "(top level)"
-            folders[top] = folders.get(top, 0) + 1
         out["facets"]["folder"] = dict(sorted(folders.items(), key=lambda kv: (-kv[1], kv[0]))[:12])  # type: ignore[index]
 
         out["suggestion"] = self._suggest(q, groups)
