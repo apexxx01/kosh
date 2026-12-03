@@ -276,6 +276,14 @@ def main(args) -> int:
               f"p95 {row['p95_ms']} ms · peak {row['peak_rss_mb']} MB · index {row['index_mb']} MB", flush=True)
     print("  chaos folder…", flush=True)
     chaos_row = _chaos()
+    print("  relevance on the demo folder…", flush=True)
+    from .engine import Engine
+    from .relevance import evaluate
+    demo = Engine(os.path.join(ROOT, "src", "kosh", "demo", "semester"), persist=False)
+    demo.refresh()
+    rel = evaluate(demo)
+    print(f"    {rel['hit_at_1']}/{rel['queries']} judged queries have the expected file first · MRR {rel['mrr']}",
+          flush=True)
     print("  test suite…", flush=True)
     tests = _tests()
     receipts = {
@@ -284,6 +292,7 @@ def main(args) -> int:
         "machine": _machine(),
         "scale": scale,
         "chaos": chaos_row,
+        "relevance": rel,
         "tests": tests,
         "note": "Synthetic Zipf-distributed notes, 40-400 words each, generated deterministically by kosh bench.",
     }
