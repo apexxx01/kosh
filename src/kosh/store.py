@@ -13,6 +13,7 @@ Interface (what any future store, e.g. SQLite or a server, must provide):
 from __future__ import annotations
 
 import bisect
+from sys import intern
 from typing import Dict, Iterable, List, Optional
 
 from .registry import stores
@@ -45,12 +46,14 @@ class MemoryStore:
         self.meta[doc_id] = meta
         self.texts[doc_id] = text
         self.checkpoints[doc_id] = checkpoints
+        # sys.intern: one shared copy of each word, instead of one per document that uses it
+        # (halves the memory of the per-document word lists on big folders).
         for term, positions in body.items():
-            self.postings.setdefault(term, {})[doc_id] = positions
+            self.postings.setdefault(intern(term), {})[doc_id] = positions
         for term, n in title_terms.items():
-            self.titles.setdefault(term, {})[doc_id] = n
-        self.doc_terms[doc_id] = sorted(set(body) | set(title_terms))
-        surf = sorted(set(surfaces))
+            self.titles.setdefault(intern(term), {})[doc_id] = n
+        self.doc_terms[doc_id] = sorted({intern(t) for t in body} | {intern(t) for t in title_terms})
+        surf = sorted({intern(x) for x in surfaces})
         self.doc_surfaces[doc_id] = surf
         for s in surf:
             self.surface_df[s] = self.surface_df.get(s, 0) + 1
@@ -166,7 +169,7 @@ class MemoryStore:
         s.meta = {int(k): v for k, v in data["meta"].items()}
         s.texts = {int(k): v for k, v in data["texts"].items()}
         s.checkpoints = {int(k): v for k, v in data["checkpoints"].items()}
-        s.postings = {t: {int(d): p for d, p in pl.items()} for t, pl in data["postings"].items()}
+        s.postings = {intern(t): {int(d): p for d, p in pl.items()} for t, pl in data["postings"].items()}
         s.titles = {t: {int(d): n for d, n in pl.items()} for t, pl in data["titles"].items()}
         for term, pl in s.postings.items():
             for d in pl:
@@ -178,7 +181,7 @@ class MemoryStore:
                     lst.append(term)
         for d in s.doc_terms:
             s.doc_terms[d] = sorted(set(s.doc_terms[d]))
-        s.doc_surfaces = {int(k): v for k, v in data["surfaces"].items()}
+        s.doc_surfaces = {int(k): [intern(x) for x in v] for k, v in data["surfaces"].items()}
         for surf in s.doc_surfaces.values():
             for w in surf:
                 s.surface_df[w] = s.surface_df.get(w, 0) + 1

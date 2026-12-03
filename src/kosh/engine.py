@@ -10,6 +10,7 @@ position-based bonuses to the top candidates only.
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import heapq
 import json
@@ -269,6 +270,7 @@ class Engine:
         self.last_scan = {"added": added, "changed": changed, "removed": removed, "unchanged": unchanged,
                           "seconds": round(elapsed, 4), "at": time.time()}
         if dirty:
+            _settle_heap()
             self._unsaved = True
             self._loaded_from_cache = True
             if save:
@@ -432,13 +434,14 @@ class Engine:
         if not ph.terms:
             return {}
         cand: Optional[Set[int]] = None
-        for s, _ in ph.terms:
-            ds = set(st.postings.get(s, ()))
-            cand = ds if cand is None else (cand & ds)
-            if not cand:
-                return {}
-        if docs is not None:
-            cand = cand & docs
+        if docs is not None:   # a few known docs (receipts): look them up instead of building big sets
+            cand = {d for d in docs if all(d in st.postings.get(s, ()) for s, _ in ph.terms)}
+        else:
+            for s, _ in sorted(ph.terms, key=lambda t: len(st.postings.get(t[0], ()))):  # rarest first
+                plist = st.postings.get(s, ())
+                cand = set(plist) if cand is None else {d for d in cand if d in plist}
+                if not cand:
+                    return {}
         out: Dict[int, int] = {}
         first, rest = ph.terms[0], ph.terms[1:]
         for d in cand or ():
@@ -496,28 +499,33 @@ class Engine:
         n_groups = len(groups)
 
         # ---------- phase 1: score every candidate from postings
-        scores: Dict[int, List[Optional[Tuple[float, Unit, float, Dict[str, float]]]]] = {}
+        # Hot loop (runs once per matching document per word): keep it allocation-free. A cell is
+        # (score, unit, tf_body, tf_title, exact); the receipt's detail is recomputed only for shown rows.
+        scores: Dict[int, List[Optional[tuple]]] = {}
+        meta_of = st.meta
+        term_score = rk.term_score
         for gi, units in enumerate(groups):
             for u in units:
-                for d in set(u.body) | set(u.title):
-                    meta = st.meta.get(d)
+                body, title, idf = u.body, u.title, u.idf
+                check_form = u.kind == "word" and bool(u.surface)
+                cands = body.keys() | title.keys() if (title and u.kind != "phrase") else body.keys()
+                for d in cands:
+                    meta = meta_of.get(d)
                     if meta is None:
                         continue
-                    tf_b = u.body.get(d, 0)
-                    tf_t = u.title.get(d, 0) if u.kind != "phrase" else 0
-                    tf_eff = tf_b + TITLE_WEIGHT * tf_t
-                    s, det = rk.term_score(tf_eff, u.idf, meta["length"], avgdl)
+                    tf_b = body.get(d, 0)
+                    tf_t = title.get(d, 0) if u.kind != "phrase" else 0
+                    sc = term_score(tf_b + TITLE_WEIGHT * tf_t, idf, meta["length"], avgdl)[0]
                     exact = True
-                    if u.kind == "word" and u.surface and not st.has_surface(d, u.surface):
+                    if check_form and not st.has_surface(d, u.surface):
                         exact = False   # only a different form of the word (stemming) matched
-                        s *= VARIANT_FACTOR
+                        sc *= VARIANT_FACTOR
                     row = scores.get(d)
                     if row is None:
                         row = scores[d] = [None] * n_groups
                     cur = row[gi]
-                    if cur is None or s > cur[0]:
-                        det = dict(det, tf_body=tf_b, tf_title=tf_t, tf_eff=tf_eff, exact=exact)
-                        row[gi] = (s, u, tf_eff, det)
+                    if cur is None or sc > cur[0]:
+                        row[gi] = (sc, u, tf_b, tf_t, exact)
 
         if not groups:  # filter-only query: list everything that passes the filters
             scores = {d: [] for d in st.meta}
@@ -558,25 +566,32 @@ class Engine:
 
         # ---------- phase 2: position bonuses for the top candidates
         base.sort(key=lambda x: (-x[0], st.meta[x[1]]["path"], st.meta[x[1]].get("sub") or ""))
-        head = base[:max(PHASE2_TOP, offset + limit)] if sort == "relevance" else base
+        if sort == "date":   # order is known without scores: only the visible page needs a receipt
+            base.sort(key=lambda x: (-(st.meta[x[1]].get("date") or 0), st.meta[x[1]]["path"]))
+        elif sort == "name":
+            base.sort(key=lambda x: (st.meta[x[1]]["name"].casefold(), st.meta[x[1]]["path"]))
+        if sort == "relevance":
+            head = base[:max(PHASE2_TOP, offset + limit)]
+        else:
+            head = base[offset:offset + limit]
         final: List[Tuple[float, int, dict]] = []
         for s_cov, d in head:
-            receipt = self._receipt(d, scores[d], groups, q, s_cov) if groups else {"total": 0.0}
+            receipt = self._receipt(d, scores[d], groups, q, s_cov, rk) if groups else {"total": 0.0}
             final.append((receipt["total"], d, receipt))
-        tail = [(s, d, None) for s, d in base[len(head):]]
+        if sort == "relevance":
+            tail = [(s, d, None) for s, d in base[len(head):]]
+        else:
+            tail = []
+            final = [(s, d, None) for s, d in base[:offset]] + final + [(s, d, None) for s, d in base[offset + limit:]]
 
         def key_rel(x):
             m = st.meta[x[1]]
             return (-round(x[0], 9), m["path"], m.get("sub") or "")
 
-        if sort == "date":
-            final.sort(key=lambda x: (-(st.meta[x[1]].get("date") or 0), st.meta[x[1]]["path"]))
-        elif sort == "name":
-            final.sort(key=lambda x: (st.meta[x[1]]["name"].casefold(), st.meta[x[1]]["path"]))
-        else:
+        if sort == "relevance":
             final.sort(key=key_rel)
         ordered = final + tail
-        top_score = max((x[0] for x in final), default=0.0) or 1.0
+        top_score = max((x[0] for x in final if x[2] is not None), default=0.0) or 1.0
         stems = self._match_stems(groups)
         is_match = (lambda t: t in stems)
 
@@ -604,7 +619,7 @@ class Engine:
     def _match_stems(self, groups: List[List[Unit]]) -> Set[str]:
         return {s for units in groups for u in units for s in u.stems}
 
-    def _receipt(self, d: int, row, groups: List[List[Unit]], q: Query, s_cov: float) -> dict:
+    def _receipt(self, d: int, row, groups: List[List[Unit]], q: Query, s_cov: float, rk) -> dict:
         st = self.store
         n_groups = len(groups)
         terms = []
@@ -614,13 +629,15 @@ class Engine:
             if cell is None:
                 terms.append({"term": label, "matched": False, "score": 0.0})
                 continue
-            s, u, tf_eff, det = cell
+            s, u, tf_b, tf_t, exact = cell
+            tf_eff = tf_b + TITLE_WEIGHT * tf_t
+            _, det = rk.term_score(tf_eff, u.idf, st.meta[d]["length"], st.avgdl or 1.0)
             raw_sum += s
             terms.append({"term": label, "matched": True, "via": u.label, "kind": u.kind,
-                          "tf_body": det["tf_body"], "tf_title": det["tf_title"], "tf_eff": round(tf_eff, 3),
+                          "tf_body": tf_b, "tf_title": tf_t, "tf_eff": round(tf_eff, 3),
                           "df": u.df, "idf": round(u.idf, 4), "tf_part": det["tf_part"],
-                          "length_factor": det["length_factor"], "exact": det.get("exact", True),
-                          "found_as": [] if det.get("exact", True) else self._forms(d, u.stems[0]),
+                          "length_factor": det["length_factor"], "exact": exact,
+                          "found_as": [] if exact else self._forms(d, u.stems[0]),
                           "variant_factor": VARIANT_FACTOR, "score": round(s, 4)})
         matched = _matched(row)
         cov = (matched / n_groups) ** COVERAGE_POWER if n_groups else 1.0
@@ -737,6 +754,17 @@ class Engine:
                     "persist_error": self.persist_error}
 
 
+def _settle_heap() -> None:
+    """After (re)indexing, move the long-lived index objects out of the garbage collector's way.
+
+    The index is millions of small dicts/lists that live for the whole session. Without this, Python's
+    full GC pass re-walks all of them every so often and a random search stalls for 100-300 ms.
+    """
+    gc.collect()
+    if hasattr(gc, "freeze"):
+        gc.freeze()
+
+
 def _validate(store: MemoryStore, files: dict) -> None:
     """Structural checks on a loaded index (cheap: proportional to documents, not words)."""
     if not isinstance(files, dict):
@@ -760,7 +788,7 @@ def _validate(store: MemoryStore, files: dict) -> None:
 
 def _matched(row) -> float:
     """How many query words a document has: 1 each when exact, a half when only another form matched."""
-    return sum((1.0 if c[3].get("exact", True) else VARIANT_COVERAGE) for c in row if c is not None)
+    return sum((1.0 if c[4] else VARIANT_COVERAGE) for c in row if c is not None)
 
 
 def _min_window(lists: List[List[int]]) -> int:
