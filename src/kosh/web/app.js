@@ -115,6 +115,9 @@ async function pollStatus(first) {
     renderError(st.error);
     return;
   }
+  const rw = $("#rootWarn");
+  rw.hidden = !st.missing;
+  if (st.missing) rw.textContent = "⚠ " + st.error;
   if (first || prevState !== "ready" || st.generation !== S.generation) {
     const changed = !first && prevState === "ready" && st.generation !== S.generation;
     S.generation = st.generation;

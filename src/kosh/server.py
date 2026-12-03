@@ -62,6 +62,7 @@ class AppState:
         self.events: List[dict] = []     # recent index changes, for the UI toast
         self.lock = threading.Lock()
         self.build_token = 0
+        self.missing = False
         self._stop = threading.Event()
         self.switch(folder)
         threading.Thread(target=self._watch, name="kosh-watcher", daemon=True).start()
@@ -96,28 +97,36 @@ class AppState:
         with self.lock:
             if token != self.build_token:
                 return  # a newer folder switch won
-            self.engine, self.state = eng, "ready"
+            self.engine, self.state, self.missing = eng, "ready", False
             self.events.append({"at": time.time(), "kind": "folder", "root": eng.root,
                                 "docs": eng.store.n_docs})
         _remember_folder(eng.root)
 
     # ---- live index ----------------------------------------------------------
     def _watch(self) -> None:
+        last_change = 0.0
         while not self._stop.is_set():
             eng = self.engine
             delay = self.watch_interval
             if eng is not None and self.state == "ready":
                 try:
-                    t0 = time.perf_counter()
-                    r = eng.refresh()
-                    spent = time.perf_counter() - t0
-                    delay = max(self.watch_interval, spent * 5)  # big folders: poll less often
+                    r = eng.refresh(save=False)
+                    # big folders: poll less often, but never more than 5 s between looks
+                    delay = min(5.0, max(self.watch_interval, float(r["seconds"]) * 3))
+                    if self.error and self.missing:
+                        self.error, self.missing = None, False   # the folder came back
                     if r["added"] or r["changed"] or r["removed"]:
+                        last_change = time.time()
                         self.events.append({"at": time.time(), "kind": "update", "added": r["added"],
                                             "changed": r["changed"], "removed": r["removed"]})
                         self.events = self.events[-20:]
+                    # save after things settle, not on every keystroke-save of a note
+                    if eng._unsaved and time.time() - last_change > 3:
+                        eng.save()
+                except RootError as e:
+                    self.error, self.missing = str(e), True
                 except Exception:
-                    pass  # the folder may have vanished; the next switch or scan will report it
+                    pass  # never let the watcher die; the next scan tries again
             self._stop.wait(delay)
 
     def status(self) -> dict:
@@ -125,7 +134,7 @@ class AppState:
         return {"state": self.state, "error": self.error, "progress": self.progress,
                 "root": eng.root if eng else None, "generation": eng.generation if eng else 0,
                 "docs": eng.store.n_docs if eng else 0, "events": self.events[-5:],
-                "persist_error": eng.persist_error if eng else None}
+                "persist_error": eng.persist_error if eng else None, "missing": self.missing}
 
 
 def _recent_path() -> str:
@@ -158,6 +167,7 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
     class Handler(BaseHTTPRequestHandler):
         server_version = f"{APP_NAME}/{__version__}"
         sys_version = ""
+        timeout = 30  # a stalled client can't pin a thread forever
 
         def log_message(self, fmt: str, *args) -> None:  # quiet by default
             if os.environ.get("KOSH_DEBUG"):
@@ -204,6 +214,12 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
         # ---- routing
         def do_HEAD(self) -> None:
             self.do_GET()
+
+        def _not_allowed(self) -> None:
+            self._send(405, json.dumps({"error": "Method not allowed."}).encode(), "application/json",
+                       {"Allow": "GET, HEAD, POST"})
+
+        do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _not_allowed
 
         def do_GET(self) -> None:
             try:
@@ -264,7 +280,12 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
             if eng is None:
                 return
             if path == "/api/search":
-                res = eng.search(qs.get("q", ""), limit=_int(qs.get("limit"), 20), offset=_int(qs.get("offset"), 0),
+                if qs.get("ranker") and qs["ranker"] not in ("bm25", "tfidf"):
+                    return self._err(400, "Unknown ranker. Use bm25 or tfidf.")
+                if qs.get("sort") and qs["sort"] not in ("relevance", "date", "name"):
+                    return self._err(400, "Unknown sort. Use relevance, date or name.")
+                res = eng.search(qs.get("q", ""), limit=max(1, min(_int(qs.get("limit"), 20), 200)),
+                                 offset=max(0, _int(qs.get("offset"), 0)),
                                  sort=qs.get("sort", "relevance"), ranker=qs.get("ranker") or None,
                                  correct=qs.get("exact") not in ("1", "true"))
                 return self._json(res)
@@ -284,7 +305,9 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
 
         def _api_post(self, path: str, body: dict) -> None:
             if path == "/api/folder":
-                target = str(body.get("path") or "").strip()
+                if not isinstance(body.get("path"), str):
+                    return self._err(400, "Send the folder as a text path, e.g. {\"path\": \"/Users/you/notes\"}.")
+                target = body["path"].strip()
                 if target == ":demo":
                     target = DEMO_DIR
                 elif target == ":chaos":
@@ -366,9 +389,11 @@ def _int(v: Optional[str], default: int) -> int:
 
 def bind(handler_factory, port: int, tries: int = 20):
     """Bind 127.0.0.1:port, or the next free port (port in use is not an error)."""
+    if not 1 <= int(port) <= 65535:
+        raise RootError(f"Port {port} is not valid. Use a number between 1024 and 65535, e.g. --port 8765.")
     last: Optional[OSError] = None
     port_ref = {"port": port}
-    for p in range(port, port + tries):
+    for p in range(port, min(port + tries, 65536)):
         port_ref["port"] = p
         try:
             httpd = ThreadingHTTPServer(("127.0.0.1", p), handler_factory(port_ref))
