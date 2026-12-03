@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-12-03 16:42:27 +0530",
+  "commit": "ea64d4b",
+  "machine": {
+    "os": "Darwin 27.2.0",
+    "arch": "arm64",
+    "python": "3.15.2",
+    "cpu": "Apple M5",
+    "model": "Mac17,2",
+    "memory_gb": "16"
+  },
+  "scale": [
+    {
+      "docs": 1000,
+      "terms": 20321,
+      "avg_words": 99.8,
+      "index_seconds": 0.471,
+      "docs_per_second": 2121.8,
+      "queries": 300,
+      "queries_with_hits": 262,
+      "p50_ms": 1.07,
+      "p95_ms": 2.48,
+      "p99_ms": 2.7,
+      "mean_ms": 1.31,
+      "peak_rss_mb": 79.7,
+      "index_mb": 3.84,
+      "warm_start_seconds": 0.06,
+      "warm_unchanged": 1000,
+      "incremental_seconds": 0.071,
+      "incremental_changed": 1,
+      "incremental_found": 1,
+      "size": 1000
+    },
+    {
+      "docs": 10000,
+      "terms": 39826,
+      "avg_words": 102.1,
+      "index_seconds": 4.982,
+      "docs_per_second": 2007.2,
+      "queries": 300,
+      "queries_with_hits": 298,
+      "p50_ms": 4.97,
+      "p95_ms": 10.57,
+      "p99_ms": 12.8,
+      "mean_ms": 5.41,
+      "peak_rss_mb": 265.8,
+      "index_mb": 38.44,
+      "warm_start_seconds": 0.675,
+      "warm_unchanged": 10000,
+      "incremental_seconds": 0.455,
+      "incremental_changed": 1,
+      "incremental_found": 1,
+      "size": 10000
+    },
+    {
+      "docs": 50000,
+      "terms": 79879,
+      "avg_words": 102.4,
+      "index_seconds": 22.41,
+      "docs_per_second": 2231.2,
+      "queries": 300,
+      "queries_with_hits": 300,
+      "p50_ms": 21.08,
+      "p95_ms": 42.67,
+      "p99_ms": 44.28,
+      "mean_ms": 21.8,
+      "peak_rss_mb": 1154.3,
+      "index_mb": 196.14,
+      "warm_start_seconds": 3.821,
+      "warm_unchanged": 50000,
+      "incremental_seconds": 2.024,
+      "incremental_changed": 1,
+      "incremental_found": 1,
+      "size": 50000
+    }
+  ],
+  "chaos": {
+    "entries": 33,
+    "expected_entries": 33,
+    "counts": {
+      "indexed": 9,
+      "warning": 6,
+      "empty": 2,
+      "skipped": 11,
+      "ignored": 5
+    },
+    "crashes": 0,
+    "seconds": 1.909
+  },
+  "tests": {
+    "count": 170,
+    "passed": true,
+    "seconds": 7.0,
+    "python": "3.15.2",
+    "runs": [
+      {
+        "python": "3.15.2",
+        "count": 170,
+        "passed": true,
+        "seconds": 7.0
+      },
+      {
+        "python": "3.9.6",
+        "count": 170,
+        "passed": true,
+        "seconds": 8.9
+      }
+    ]
+  },
+  "note": "Synthetic Zipf-distributed notes, 40-400 words each, generated deterministically by kosh bench."
+}
