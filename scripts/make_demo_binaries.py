@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the demo .docx files for demo/semester/docs (stdlib only, idempotent).
+"""Generate the demo .docx files for src/kosh/demo/semester/docs (stdlib only, idempotent).
 
 Usage: python3 scripts/make_demo_binaries.py
 """
@@ -8,7 +8,7 @@ import zipfile
 from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_DIR = os.path.join(ROOT, "demo", "semester", "docs")
+OUT_DIR = os.path.join(ROOT, "src", "kosh", "demo", "semester", "docs")
 
 CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">

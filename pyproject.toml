@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kosh"
+dynamic = ["version"]
+description = "Google for your own files. Private, offline, and it shows its work."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "apexxx01" }]
+dependencies = []   # standard library only
+
+[project.optional-dependencies]
+pdf = ["pypdf>=3"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+kosh = "kosh.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "kosh.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+kosh = ["web/*", "demo/semester/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
