@@ -1,0 +1,46 @@
+DIARY - late night, B-block, room 214
+
+Okay so today was one of those days where nothing happened and everything happened at the same time. I woke up at 7:50 for an 8 AM class, which means I brushed my teeth in 40 seconds and ran across the quad with one shoe untied. Reached the classroom at 8:03 and Prof. Iyer was already writing the Euler path theorem on the board. He looked at me, looked at the clock, and said nothing. That silence was worse than shouting.
+
+Breakfast was the usual mess poha, which was cold. Neha says the cook is on a mission to make us all give up on breakfast. I took two cups of chai to compensate and then felt guilty about the budget. I really need to track my canteen spending, it is getting out of hand. Rs 600 a month on chai alone. My mother would faint.
+
+Between classes I sat on the library steps with Meera and we talked about literally everything. Her sister is getting married in February and she has to go home for ten days, which means she will miss the drama rehearsals. She is also stressed about the physics lab record because Dr. Krishnamurthy has not signed experiment 3. Also we discussed what to wear to the freshers' party, a conversation that lasted forty minutes and ended with no decision. Typical.
+
+After lunch, the DSA lab. We were supposed to finish merge sort but my laptop decided to be dramatic. The keyboard is still sticky on the spacebar even after the repair, so every sentence i type looks likethis. The lab assistant, a friendly second-year called Prakash, told me to restart the laptop. That fixed nothing. I borrowed Dev's laptop for the last twenty minutes and finished the code on his machine.
+
+Speaking of Dev, he has been trying to get me interested in docker for the past two weeks. His argument is that if we run the hackathon project in a container, then "it works on my machine" stops being an excuse. I said fine, I will install docker this weekend. Then I forgot. Then I remembered at 1 AM and decided that 1 AM is not the time to install anything, least of all docker, which apparently needs half of my laptop's memory.
+
+Evening: went to the gym for the first time in nine days. Ran 2 km and my legs felt like jelly. Even on the treadmill Dev kept texting me docker tutorials. Badminton with Aditi afterwards, lost 21-15, 21-12. She says I play like I am swatting mosquitoes. Fair. My shoulder hurts a bit now. I should stretch more. I always say that and never do it.
+
+Dinner at the mess was paneer, which is the one good thing every Thursday. The whole hostel turns up on paneer day, so the queue goes out to the corridor. Neha and I got the last bowl and shared it. A first-year from the other wing glared at us like we had stolen his inheritance.
+
+Then the hostel committee meeting in the common room. The agenda: water supply problems on the third floor, a request for a better wifi router, and the great debate about whether the gate time can be extended to 11 PM. The warden said "we will consider it" which is a polite way of saying no. Somebody also brought up the water cooler on our floor which has not worked since August. Nothing will change before December, I am convinced.
+
+I called home after the meeting. Mummy asked if I was eating properly. (For the record, I told her about brunch on Sundays at the mess, she approved of the chole.) I said yes. She asked if I was sleeping properly. I said yes. She asked if I was lying. I said no. She said "okay beta" in that tone that means she knows. Papa took the phone and asked about my grades, and then spoke for ten minutes about the cricket match. My little brother wants me to bring him a hostel T-shirt in December. Need to buy one at the campus store, they cost Rs 400, which is not in my budget but it is for family, so it is allowed.
+
+Now it is almost midnight and I have a discrete math tutorial tomorrow. I did not start it. I did the first two questions of the induction sheet and then stared at the third one for twenty minutes. The sum of squares formula. I know the answer from the textbook but proving it is a different thing. I think the trick is to write the inductive step neatly and not panic. Neha says she did it in ten minutes. She also said docker is easy, which is what she says about everything. Neha lies sometimes, mostly about how long she studies.
+
+Something else on my mind: the internship emails. I sent four applications this month and heard back from one, and it was a rejection. It was a very polite rejection but still. Karan bhaiya said everyone gets rejected a lot in the beginning, that it is not about me. He told me about the time he applied to thirty places and got two replies. That made me feel a bit better. I should write that cold email to Dr. Nambiar properly. I keep editing it, adding and removing words, and it is not getting better.
+
+I also want to start the Goa trip fund seriously. Meera and Aditi are already in. Neha is "probably" in, which means she is waiting for her parents' permission. Dev says he will go anywhere there is a beach and wifi. I have saved Rs 2,400 so far. Not bad, but I need another 3,600 by December. If I cut the canteen chai and the Maggi midnight runs, I can do it. I will not cut the Maggi. Maggi is life.
+
+The coding club session last Saturday was decent. Aarav showed us a docker demo, running a tiny web app inside a container, and everything just worked. People clapped. A guy in the back asked what an image is and a long explanation followed. I understood roughly half of it. I wrote down "image = recipe, container = the cooked dish" and that analogy actually helped. After the session, Ishita didi showed me how to write a basic Dockerfile and it looked simpler than I feared. Might try it after the exams, honestly. Also somebody spilled chai on the projector table and the room smelled like ginger for an hour.
+
+Random list of small things from today because I do not want to forget:
+- The sunset from the terrace was orange and purple, absolutely ridiculous
+- A squirrel stole a biscuit from Aditi's hand near the canteen
+- The library fine for the overdue Rosen book is now Rs 40. Have to return it tomorrow.
+- Found Rs 20 in an old jeans pocket, small win
+- The new notice board at the hostel gate has photos of every floor's cleanliness score. We are in third place.
+- Heard someone playing the guitar on the second floor, it was lovely
+- Dev sent a docker cheat sheet to the group chat at 2 AM, nobody replied
+- Need to buy a new notebook for economics, the old one is full of doodles of supply curves that look like waves
+- Forgot to charge my power bank, again
+
+I think about how fast the semester is going. In August everything felt big and scary, the campus, the strangers, the language of the classes. Now the faces are familiar. The corridor smells like Maggi at 11 PM. People knock on my door for a charger or a pen or just to talk. It is odd, I miss home and I do not want to leave this place either. I wonder if this is what growing up feels like, holding two places in your head.
+
+Midterms are over but the end semester feels like a cloud on the horizon. I keep telling myself I will start revising early, and the thing is, this time I might actually mean it. I made a rough plan: DSA first because it has the most weight, then discrete math, then physics and economics, with communication skills last since it is mostly practice. Ten days per subject is too optimistic, but it is a start.
+
+Tomorrow's list: return the Rosen book, finish tutorial sheet, ask Prof. about docker in the project (maybe she will allow us to submit a container, Dev is excited), and email the hostel office about the water cooler. If I am organized, I will also do laundry. If I am realistic, the laundry will wait for Sunday.
+
+Okay, it is nearly 1 AM and I promised myself bed before one. The roommate is asleep with the fan at full speed even though it is cold. Good night, diary. If I do not install docker this weekend, remind me why I said I would.

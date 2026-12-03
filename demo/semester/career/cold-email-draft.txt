@@ -1,0 +1,24 @@
+DRAFT - cold email to Dr. Harish Nambiar (not sent yet)
+
+Subject: Research internship enquiry - first-year CS student, Northfield Institute of Technology
+
+Dear Dr. Nambiar,
+
+I am Riya Menon, a first-year Computer Science student at Northfield Institute of Technology. I attended your guest session on machine learning organised by the coding club last month, and I really enjoyed your explanation of overfitting with the exam-preparation analogy.
+
+I have been practising Python and recently completed a small linear regression project from the club workshop. I am looking for an opportunity to assist in any research work, even a small data-cleaning task, during the winter break. I can commit around 15 hours a week.
+
+I have attached my resume. Please let me know if there is a good time to meet in your office hours. 
+
+Thank you for your time.
+
+Warm regards,
+Riya Menon
+Roll No. NIT24CS047
+riya.menon@northfield.example.edu
+
+---
+Notes to self:
+- Shorten the second paragraph
+- Check Dr. Nambiar's spelling twice (it is Nambiar, not Nambiyar)
+- Send on Monday morning, not Sunday night

@@ -1,0 +1,36 @@
+RUBRIC NOTES - what the profs actually look for
+(compiled from announcements + what seniors told me)
+
+DSA assignments (Prof. Deshpande)
+- Correctness of code: 50%
+- Complexity analysis written clearly: 20%
+- Code readability, comments, variable names: 15%
+- Test cases (at least 5, including edge cases like empty input): 15%
+- Plagiarism = zero for both people. She runs a similarity checker.
+
+Discrete Math (Prof. Iyer)
+- Full marks only if EVERY step is justified. Writing "obviously" gets you nothing.
+- State the inductive hypothesis explicitly.
+- Neat diagrams for graph questions, use a ruler.
+
+Physics lab (Dr. Krishnamurthy)
+- Observation table: 30%
+- Graph with labelled axes and units: 25%
+- Calculation and error analysis: 25%
+- Viva: 20%
+- Always write the least count of the instrument at the top of the page.
+
+Economics essay (Prof. Rao)
+- Clear thesis in the first paragraph
+- At least 2 real-life examples (Indian context preferred)
+- References, even if it is just the textbook
+- Word limit is strict, +/- 10%
+
+Communication skills presentation (Ms. Siddiqui)
+- Content 40%, delivery 30%, slides 20%, teamwork 10%
+- Everyone in the group must speak for at least 1 minute.
+
+General
+- Late submission: minus 10% per day, no submissions after 3 days
+- Handwritten work: black or blue pen only, no gel pen smudges
+- Write roll number on every page
