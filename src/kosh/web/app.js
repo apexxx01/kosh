@@ -756,6 +756,8 @@ const HUD = (() => {
     const fmt = (v) => digits ? v.toFixed(digits) : Math.round(v).toLocaleString();
     if (calm.matches || !on() || from === to) { node.textContent = fmt(to); return; }
     const t0 = performance.now();
+    clearTimeout(node._snap);
+    node._snap = setTimeout(() => { node.textContent = fmt(to); }, 600);   // never leave a half-counted number on screen
     const step = (t) => {
       const k = Math.min(1, (t - t0) / 450);
       node.textContent = fmt(from + (to - from) * (1 - Math.pow(1 - k, 3)));
@@ -847,7 +849,7 @@ const HUD = (() => {
     const terms = top && top.receipt && top.receipt.terms;
     if (terms && terms.length) {
       const maxIdf = Math.max(...terms.map((t) => t.idf || 0), 0.01);
-      for (const t of terms) box.appendChild(row(t.term.slice(0, 9), (t.idf || 0) / maxIdf, `${t.df}`, !t.matched));
+      for (const t of terms) box.appendChild(row(t.term.slice(0, 9), (t.idf || 0) / maxIdf, t.matched ? nf(t.df) : "absent", !t.matched));
       box.appendChild(el("div", "note", "bar = rarity (idf) · number = files containing the word"));
     } else box.appendChild(el("div", "note", res.total ? "filter-only search: listed, not scored" : "no matches"));
     const sp = $("#hSpectrum"); sp.textContent = "";
