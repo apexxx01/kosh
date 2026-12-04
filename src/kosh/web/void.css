@@ -1074,3 +1074,13 @@ html[data-scan="on"] body { text-shadow: 0 0 6px rgba(169, 188, 255, .18); }
   background: linear-gradient(180deg, #fff 40%, rgba(235, 236, 245, .6)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 [data-skin="void"] .fin-sub { margin: 0 0 26px; color: #9d9ea7; font-size: 15.5px; max-width: 52ch; }
 .fin-title, .fin-sub { display: none; } [data-skin="void"] .fin-title, [data-skin="void"] .fin-sub { display: block; }
+/* a soft nebula behind the headline and the search field: depth without another box */
+[data-skin="void"] .hero { position: relative; }
+[data-skin="void"] .hero::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 18%; width: min(1100px, 96vw); height: 120%; transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(closest-side, rgba(var(--acc), .2), rgba(var(--acc), .06) 55%, transparent 75%); filter: blur(20px);
+  animation: nebula 14s ease-in-out infinite alternate; }
+@keyframes nebula { from { opacity: .75; transform: translateX(-50%) scale(1); } to { opacity: 1; transform: translateX(-50%) scale(1.06); } }
+[data-skin="void"] body.searching .hero::before { display: none; }
+[data-skin="void"] .fin-title { text-wrap: balance; }
+@media (prefers-reduced-motion: reduce) { [data-skin="void"] .hero::before { animation: none; } }
+html[data-motion="off"] [data-skin="void"] .hero::before, html[data-motion="off"] .hero::before { animation: none; }
