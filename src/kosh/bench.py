@@ -143,6 +143,8 @@ def measure_one(n_docs: int, n_queries: int) -> Dict[str, object]:
         def pct(p: float) -> float:
             return round(lat[min(len(lat) - 1, int(p * len(lat)))], 2)
 
+        peak_index_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        peak_index_mb = peak_index_mb / (1024 * 1024) if sys.platform == "darwin" else peak_index_mb / 1024
         # beyond search, at the same scale: each is a full pass over the folder (then cached per index version)
         from . import insight
         beyond = {}
@@ -160,8 +162,10 @@ def measure_one(n_docs: int, n_queries: int) -> Dict[str, object]:
             alat.append((time.perf_counter() - t) * 1000)
         alat.sort()
         beyond["answer_p50_ms"] = round(alat[len(alat) // 2], 2)
-        peak_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        peak_mb = peak_mb / (1024 * 1024) if sys.platform == "darwin" else peak_mb / 1024
+        after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        after = after / (1024 * 1024) if sys.platform == "darwin" else after / 1024
+        beyond["peak_rss_after_mb"] = round(after, 1)   # whole process, index + all four passes
+        peak_mb = peak_index_mb   # indexing and searching only, comparable with earlier receipts
         # warm start: a new engine loads the saved index, then re-scans (nothing changed)
         t = time.perf_counter()
         eng2 = Engine(corpus, index_dir=index_dir)

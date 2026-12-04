@@ -322,6 +322,14 @@ def _recency(m: dict) -> Tuple[float, float]:
     return (round(t / 60), _name_rank(m.get("name") or m.get("path") or ""))
 
 
+class _Lazy:
+    def __init__(self, fn):
+        self.fn = fn
+
+    def __getitem__(self, d):
+        return self.fn(d)
+
+
 def versions(eng, threshold: float = 0.5) -> Dict[str, object]:
     """Groups of files that are versions of each other (final.docx, final_v2.docx, final_FINAL.docx).
 
@@ -337,13 +345,16 @@ def versions(eng, threshold: float = 0.5) -> Dict[str, object]:
     with eng.lock:
         metas = [m for m in eng.store.docs() if m.get("length", 0) >= 25]
         texts = {m["id"]: eng.store.text(m["id"]) for m in metas}
-    sh, buckets = {}, {}
+    # Only the 64-slot signature is kept per file; phrases are rebuilt for candidate pairs alone,
+    # so memory stays at a few hundred bytes per file however big the folder is.
+    buckets, kept = {}, 0
     for m in metas:
         s = _shingles(_words(texts[m["id"]] or ""))
         if not s:
             continue
-        sh[m["id"]] = s
+        kept += 1
         sig = _minhash(s)
+        del s
         for b in range(_BANDS):
             buckets.setdefault((b, tuple(sig[b * _ROWS:(b + 1) * _ROWS])), []).append(m["id"])
     pairs = set()
@@ -360,6 +371,13 @@ def versions(eng, threshold: float = 0.5) -> Dict[str, object]:
             x = parent[x]
         return x
     sims = {}
+    cache: Dict[int, set] = {}
+
+    def phrases(d: int) -> set:
+        if d not in cache:
+            cache[d] = _shingles(_words(texts[d] or ""))
+        return cache[d]
+    sh = _Lazy(phrases)
     for a, b in pairs:
         j = len(sh[a] & sh[b]) / len(sh[a] | sh[b])
         if j >= threshold:
@@ -387,8 +405,8 @@ def versions(eng, threshold: float = 0.5) -> Dict[str, object]:
                             "similarity": round(best, 3), "only_here": len(ol - nl), "missing": len(nl - ol)})
         out.append({"members": members, "similarity": round(max(sims.get((min(a, b), max(a, b)), 0) for a in ids for b in ids if a != b), 3)})
     out.sort(key=lambda g: -g["similarity"])
-    res = {"groups": out, "files_compared": len(sh), "candidate_pairs": len(pairs),
-           "all_pairs": len(sh) * (len(sh) - 1) // 2, "threshold": threshold,
+    res = {"groups": out, "files_compared": kept, "candidate_pairs": len(pairs),
+           "all_pairs": kept * (kept - 1) // 2, "threshold": threshold,
            "took_ms": round((time.perf_counter() - t0) * 1000, 2)}
     eng._versions, eng._versions_key = res, key
     return res
