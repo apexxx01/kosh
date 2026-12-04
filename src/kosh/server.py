@@ -314,6 +314,8 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
                     return self._err(404, "That document is no longer in the index.")
                 doc.pop("abs", None)
                 return self._json(doc)
+            if path == "/api/overview":
+                return self._json(eng.overview())
             if path == "/api/related":
                 rel = eng.related(_int(qs.get("id"), -1), limit=max(1, min(_int(qs.get("limit"), 6), 20)))
                 if rel is None:

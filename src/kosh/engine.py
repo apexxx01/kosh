@@ -815,7 +815,7 @@ class Engine:
             cands = []
             for term in st.doc_terms.get(d, []):
                 df = st.df(term)
-                if df < 2 or df > max(2, n // 2) or term.isdigit() or len(term) < 3:
+                if df < 2 or df > max(2, n // 2) or term.isdigit() or len(term) < 3 or ":" in term:   # ":" = clock times
                     continue      # unique to this file (links nothing) or everywhere (links everything)
                 idf = rk.idf(n, df)
                 w, _ = rk.term_score(tf(term, d), idf, dl(d), avgdl)
@@ -877,6 +877,45 @@ class Engine:
                 "docs": self.store.n_docs, "rows": rows, "notes": self.notes + ([self.persist_error] if
                                                                               self.persist_error else []),
                 "crashes": 0, "reasons": REASONS}
+
+    def overview(self) -> dict:
+        """Folder X-ray: what this folder is about before you type anything.
+
+        Topics are the words that best split the folder into groups: present in several files but
+        not most of them (df x idf, the same rarity the ranker uses), and repeated inside the files
+        that use them (burstiness: mentions per file), which separates "recursion" from "every".
+        Cached per index generation."""
+        key = (self.generation, self.store.n_docs)
+        if getattr(self, "_overview_key", None) == key:
+            return self._overview
+        t0 = time.perf_counter()
+        with self.lock:
+            st = self.store
+            n = st.n_docs
+            cands = []
+            for term, plist in st.postings.items():
+                df = len(plist)
+                if df < 3 or df > max(3, n // 4) or len(term) < 4 or not term.isalpha():
+                    continue
+                burst = sum(len(p) for p in plist.values()) / df
+                cands.append((df * self.ranker.idf(n, df) * (burst - 0.5), df, term))
+            cands.sort(reverse=True)
+            topics = []
+            for score, df, term in cands[:24]:
+                first = next(iter(st.postings[term]))
+                topics.append({"term": self._label(first, term), "df": df, "weight": round(score, 2)})
+            if topics:
+                top = topics[0]["weight"] or 1
+                for t in topics:
+                    t["weight"] = round(t["weight"] / top, 3)
+            metas = list(st.docs())
+            recent = sorted(metas, key=lambda m: (-(m.get("date") or m.get("mtime") or 0), m["id"]))[:5]
+            recent = [{"id": m["id"], "title": m["title"], "path": m["path"], "kind": m["kind"],
+                       "date": m.get("date") or m.get("mtime")} for m in recent]
+        self._overview = {"topics": topics, "recent": recent,
+                          "took_ms": round((time.perf_counter() - t0) * 1000, 2)}
+        self._overview_key = key
+        return self._overview
 
     def stats(self) -> dict:
         with self.lock:

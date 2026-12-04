@@ -147,6 +147,17 @@ class RelatedTests(unittest.TestCase):
     def test_unknown_document(self):
         self.assertIsNone(self.eng.related(10 ** 9))
 
+    def test_folder_overview_topics_and_latest(self):
+        o = self.eng.overview()
+        words = [t["term"] for t in o["topics"]]
+        self.assertTrue(words)
+        for w in ("the", "and", "every", "keep"):                  # stopwords and filler never lead
+            self.assertNotIn(w, words[:10])
+        self.assertTrue(any(w in words for w in ("recursion", "hostel", "docker", "scholarship")), words)
+        dates = [r["date"] for r in o["recent"]]
+        self.assertEqual(dates, sorted(dates, reverse=True))
+        self.assertIs(self.eng.overview(), o)                       # cached until the index changes
+
     def test_deterministic(self):
         src = self._source("internship")
         self.assertEqual(self.eng.related(src["id"])["results"], self.eng.related(src["id"])["results"])

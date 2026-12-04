@@ -263,6 +263,45 @@ function renderWelcome() {
   const n = S.status ? S.status.docs : 0;
   $("#summary").textContent = n ? `${n.toLocaleString()} documents indexed and ready.` : "";
   S.results = []; S.sel = -1;
+  renderXray();
+}
+/* Folder X-ray: topics (click to search) and the latest files (click to open), before any typing. */
+async function renderXray() {
+  const box = $("#xray");
+  if (!box || !S.status || S.status.state !== "ready") return;
+  let o;
+  try { o = await api("/api/overview"); } catch (e) { return; }
+  box.textContent = "";
+  if (o.topics.length) {
+    const col = el("div", "xr-col");
+    const h = el("div", "xr-h"); h.appendChild(el("b", "", "What this folder is about")); h.appendChild(el("span", "", "words that set files apart · click to search"));
+    col.appendChild(h);
+    const cloud = el("div", "xr-topics");
+    for (const t of o.topics.slice(0, 18)) {
+      const c = el("button", "xr-topic", t.term);
+      c.style.setProperty("--w", t.weight);
+      c.title = `in ${t.df} documents`;
+      c.onclick = () => { $("#q").value = t.term; runSearch(true); };
+      cloud.appendChild(c);
+    }
+    col.appendChild(cloud);
+    box.appendChild(col);
+  }
+  if (o.recent.length) {
+    const col = el("div", "xr-col");
+    const h = el("div", "xr-h"); h.appendChild(el("b", "", "Latest")); h.appendChild(el("span", "", "newest first · click to open"));
+    col.appendChild(h);
+    for (const r of o.recent) {
+      const it = el("button", "xr-recent");
+      it.appendChild(el("span", "xr-kind", (KIND[r.kind] || KIND.note)[1]));
+      it.appendChild(el("b", "", r.title));
+      it.appendChild(el("span", "xr-date", fmtDate(r.date)));
+      it.title = r.path;
+      it.onclick = () => openDoc(r.id);
+      col.appendChild(it);
+    }
+    box.appendChild(col);
+  }
 }
 function renderLoading(p) {
   clearMain();
