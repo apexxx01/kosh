@@ -354,6 +354,7 @@ function renderResults(res) {
   }
   if (!S.results.length) {
     const box = el("div", "empty");
+    if (typeof Flair !== "undefined") box.appendChild(Flair.pixel("lost", 64));
     box.appendChild(el("h2", "", res.message && res.total === 0 && !res.suggestion ? "Nothing found" : "No matching files"));
     box.appendChild(el("p", "", res.message || "Try fewer or different words."));
     const hb = el("button", "linkish", "Open the Health Report");
@@ -366,6 +367,7 @@ function renderResults(res) {
     }
     $("#results").appendChild(box);
     $("#summary").textContent = `Searched ${res.searched.toLocaleString()} documents in ${res.took_ms} ms.`;
+    document.body.classList.add("searching");   // show the empty state where results would be, not below the hero
     return;
   }
   document.body.classList.add("searching");

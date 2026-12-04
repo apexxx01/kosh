@@ -124,6 +124,7 @@ const Flair = (() => {
     answers: ["..########..", ".#........#.", "#..........#", "#.###.####.#", "#..........#", "#.#####.##.#", "#..........#", ".#........#.", "..###..###..", "....#.#.....", ".....#......"],
     privacy: ["....####....", "...#....#...", "..#......#..", "..#......#..", ".##########.", ".#........#.", ".#...##...#.", ".#...##...#.", ".#....#...#.", ".#........#.", ".##########."],
     versions: ["....#######.", "....#.....#.", "..#######.#.", "..#.....#.#.", "#######.#.#.", "#.....#.#.#.", "#.###.#.#.#.", "#.....#.###.", "#.###.#.#...", "#.....###...", "#######....."],
+    lost: ["...####.....", "..#....#....", ".#..##..#...", ".#.#..#.#...", ".#..##..#...", "..#....#....", "...####.#...", "........#...", ".........#..", "..........#.", "...........#"],
     dates: ["..#....#....", "############", "#..........#", "############", "#.##.##.##.#", "#.##.##.##.#", "#..........#", "#.##.##.##.#", "#.##.##.##.#", "#..........#", "############"],
   };
   function pixel(name, size) {
@@ -281,6 +282,15 @@ const Flair = (() => {
     const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "");
     if (e.key === "," && !typing && !e.metaKey && !e.ctrlKey && !document.querySelector("dialog[open]")) { e.preventDefault(); openPrefs(); }
   });
+
+  /* ---------------- keys light up in the status bar ---------------- */
+  document.addEventListener("keydown", (e) => {
+    const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "");
+    if (typing && e.key !== "Escape") return;
+    const k = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" ? "⌘K" : e.key.length === 1 ? e.key.toUpperCase() : "";
+    if (!k) return;
+    document.querySelectorAll(".sb-keys kbd").forEach((n) => { if (n.textContent.trim().toUpperCase() === k) { n.classList.remove("flash"); void n.offsetWidth; n.classList.add("flash"); } });
+  }, true);
 
   /* ---------------- start ---------------- */
   function start() {

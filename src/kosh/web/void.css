@@ -753,3 +753,16 @@ html[data-scan="on"] body { text-shadow: 0 0 6px rgba(169, 188, 255, .18); }
 @media (prefers-reduced-motion: reduce) { .pix rect, .boot-line { animation: none; } html[data-scan="on"] body::after { animation: none; } }
 @media (max-width: 1560px) { [data-skin="void"] .sb-keys > span:nth-child(n+6) { display: none; } }
 @media (max-width: 1250px) { [data-skin="void"] .sb-keys { display: none; } }
+/* results cascade in */
+[data-skin="void"] #results .result { animation: rIn .6s var(--ease) both; }
+[data-skin="void"] #results .result:nth-child(2) { animation-delay: .04s; } [data-skin="void"] #results .result:nth-child(3) { animation-delay: .08s; }
+[data-skin="void"] #results .result:nth-child(4) { animation-delay: .12s; } [data-skin="void"] #results .result:nth-child(5) { animation-delay: .16s; }
+[data-skin="void"] #results .result:nth-child(6) { animation-delay: .2s; } [data-skin="void"] #results .result:nth-child(n+7) { animation-delay: .24s; }
+@keyframes rIn { from { opacity: 0; transform: translateY(14px); clip-path: inset(0 0 30% 0); } to { opacity: 1; transform: none; clip-path: inset(0 0 -20% 0); } }
+/* a pressed shortcut lights its key in the status bar */
+[data-skin="void"] .sb-keys kbd.flash { animation: kbdFlash .7s var(--ease); }
+@keyframes kbdFlash { 0% { background: var(--blue); color: #000; box-shadow: 0 0 14px var(--glow); } 100% { background: transparent; } }
+/* the lost-search pixel icon */
+.empty .pix, .no-results .pix { display: block; margin: 0 0 18px; }
+.empty .pix rect, .no-results .pix rect { fill: var(--muted); }
+@media (prefers-reduced-motion: reduce) { [data-skin="void"] #results .result { animation: none; } }
