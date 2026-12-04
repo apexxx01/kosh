@@ -733,10 +733,10 @@ function openFolderDlg() {
 }
 async function switchFolder(path) {
   try {
-    await post("/api/folder", { path });
-    $("#folderDlg").close();
+    const r = await post("/api/folder", { path });
+    if ($("#folderDlg").open) $("#folderDlg").close();
     S.generation = -1;
-    toast(path === ":chaos" ? "Built a folder of nasty files. Indexing it now…" : "Indexing…");
+    toast(path === ":chaos" ? "Built a folder of nasty files. Indexing it now…" : (r && r.path && !path.startsWith(":") ? `Indexing ${r.path}…` : "Indexing…"));
     if (path === ":chaos") S.openHealthWhenReady = true;
     await pollStatus(false);
     try { S.meta = await api("/api/meta"); } catch (e) { /* ignore */ }
@@ -806,9 +806,27 @@ function bindEvents() {
   $("#hClose").onclick = () => $("#healthDlg").close();
   // Drag a folder from Finder onto the path box: browsers give us the name only,
   // but text drops (from Terminal or the Finder path bar) carry the full path.
-  $("#folderInput").addEventListener("drop", (e) => {
-    const t = e.dataTransfer.getData("text/plain");
-    if (t) { e.preventDefault(); $("#folderInput").value = t.replace(/^file:\/\//, "").trim(); }
+  // Drop a folder anywhere on the page. Browsers hand over only the folder's name for a Finder
+  // drag, so the server looks for that name in the usual places (resolve_folder in server.py).
+  const zone = el("div", "drop-zone"); zone.id = "dropZone"; zone.setAttribute("aria-hidden", "true");
+  zone.appendChild(el("b", "", "Drop a folder to search it"));
+  zone.appendChild(el("span", "", "It is read on this computer. Nothing is uploaded."));
+  document.body.appendChild(zone);
+  const dragging = (e) => [...(e.dataTransfer && e.dataTransfer.types || [])].some((t) => t === "Files" || t === "text/plain" || t === "text/uri-list");
+  window.addEventListener("dragover", (e) => { if (!dragging(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; document.body.classList.add("dropping"); });
+  window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
+  window.addEventListener("drop", (e) => {
+    if (!dragging(e)) return;
+    e.preventDefault(); document.body.classList.remove("dropping");
+    let path = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split("\n")[0].trim();
+    if (path.startsWith("file://")) path = decodeURIComponent(path.slice(7));
+    if (!path) {
+      const item = [...e.dataTransfer.items].find((i) => i.kind === "file");
+      const entry = item && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+      if (entry && entry.isDirectory) path = entry.name;
+      else if (entry) { toast("Drop a folder, not a single file."); return; }
+    }
+    if (path) switchFolder(path);
   });
 
   // After picking from a dropdown, hand the keyboard back so J/K/W/H/T work straight away.

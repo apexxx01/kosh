@@ -22,7 +22,7 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, List, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import APP_NAME, APP_SLUG, TAGLINE, __version__
 from . import insight
@@ -52,6 +52,30 @@ STATIC = {
 }
 MAX_BODY = 64 * 1024
 
+
+
+def resolve_folder(text: str) -> str:
+    """Turn what a person typed or dropped into a folder path.
+
+    Accepts a full path, ~/path, a file:// URL (what Finder drops carry) or a bare folder name.
+    A bare name is what a browser hands over when a folder is dragged in from Finder (it never
+    gives the full path), so look for it in the usual places: the home folder and one level
+    inside Desktop, Documents, Downloads and the common code folders. First match wins."""
+    t = (text or "").strip().strip('"').strip("'")
+    if t.startswith("file://"):
+        t = unquote(t[len("file://"):])
+        if t.startswith("localhost/"):
+            t = t[len("localhost"):]
+    if not t or t.startswith((":", "/", "~", ".")) or "/" in t or "\\" in t:
+        return t
+    home = os.path.expanduser("~")
+    bases = [home] + [os.path.join(home, d) for d in ("Desktop", "Documents", "Downloads", "Developer", "Projects", "code", "src")]
+    bases.append(os.path.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs"))
+    for base in bases:
+        cand = os.path.join(base, t)
+        if os.path.isdir(cand):
+            return cand
+    return t
 
 def _state_dir() -> str:
     return os.path.dirname(default_index_dir())
@@ -347,7 +371,7 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
             if path == "/api/folder":
                 if not isinstance(body.get("path"), str):
                     return self._err(400, "Send the folder as a text path, e.g. {\"path\": \"/Users/you/notes\"}.")
-                target = body["path"].strip()
+                target = resolve_folder(body["path"])
                 if target == ":demo":
                     target = DEMO_DIR
                 elif target == ":office":
@@ -364,7 +388,7 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
                 except RootError as e:
                     return self._err(400, str(e))
                 app.switch(target)
-                return self._json({"ok": True, "state": "building"})
+                return self._json({"ok": True, "state": "building", "path": os.path.abspath(os.path.expanduser(target))})
             if path == "/api/reindex":
                 eng = self._engine()
                 if eng is None:
