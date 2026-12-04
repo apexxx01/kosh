@@ -506,7 +506,7 @@ function renderResult(r, i) {
   }
   body.appendChild(actions);
   row.appendChild(body);
-  row.addEventListener("click", (e) => { if (e.target === row || e.target.classList.contains("snip")) { S.sel = i; markSel(); } });
+  row.addEventListener("click", (e) => { if (!e.target.closest("button, a") && S.sel !== i) { S.sel = i; markSel(); } });
   return row;
 }
 

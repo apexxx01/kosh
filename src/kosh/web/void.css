@@ -805,3 +805,38 @@ html[data-motion="off"] .comet { animation: none; }
 @media (max-width: 760px) { [data-skin="void"] .moon { display: block; } }
 [data-skin="void"] .moon, [data-skin="void"] .moon:hover { top: -7vh; width: min(980px, 96vw); }
 @keyframes moonIn { from { opacity: 0; transform: translateX(-50%) translateY(40px) scale(.96); } to { opacity: .42; transform: translateX(-50%); } }
+
+/* ---------- results, decluttered: one calm column, detail only on the selected result ---------- */
+[data-skin="void"] body.searching .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+[data-skin="void"] body.searching .main { max-width: 800px; margin: 0 auto; justify-self: center; width: 100%; padding: 28px 24px 0; }
+[data-skin="void"] body.searching .hud { display: none; }
+[data-skin="void"] body.searching .sky { opacity: .07; }
+[data-skin="void"] body.searching .summary { font-size: 13px; color: var(--muted); margin: 18px 0 6px; }
+[data-skin="void"] .rank .score { display: none; }
+[data-skin="void"] .result { grid-template-columns: 44px minmax(0, 1fr); padding: 22px 26px 22px 0; cursor: default; animation: none; }
+[data-skin="void"] .result + .result { margin-top: 4px; }
+[data-skin="void"] .rank { padding-top: 6px; font-size: 12px; }
+[data-skin="void"] .r-kind { font-size: 10px !important; letter-spacing: .02em; padding: 3px 8px !important; opacity: .85; }
+[data-skin="void"] .r-title { font-size: 21px !important; font-weight: 600 !important; letter-spacing: -.02em; text-transform: none; }
+[data-skin="void"] .r-path { font-size: 12px; color: var(--dim); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-skin="void"] .snip { font-size: 14.5px; line-height: 1.65; margin-top: 8px; color: #b9bcc8; }
+[data-skin="void"] .snip .ln { display: none; }
+[data-skin="void"] .result.sel .snip .ln { display: inline; }
+/* the quiet rows: title, path, two previews, one meta line */
+[data-skin="void"] .result:not(.sel) .snip + .snip + .snip,
+[data-skin="void"] .result:not(.sel) .r-mix,
+[data-skin="void"] .result:not(.sel) .r-map,
+[data-skin="void"] .result:not(.sel) .more,
+[data-skin="void"] .result:not(.sel) .r-actions,
+[data-skin="void"] .result:not(.sel) .r-meta .relbar,
+[data-skin="void"] .result:not(.sel) .r-meta span:nth-child(2) { display: none; }
+[data-skin="void"] .result:not(.sel) .r-meta { margin-top: 10px; gap: 14px; color: var(--dim); }
+[data-skin="void"] .result:not(.sel):hover { background: rgba(255, 255, 255, .03); cursor: pointer; }
+/* the selected row opens up: the score mix, where the matches sit, actions */
+[data-skin="void"] .result.sel { padding-bottom: 24px; }
+[data-skin="void"] .result.sel .r-mix, [data-skin="void"] .result.sel .r-map, [data-skin="void"] .result.sel .r-actions { animation: rvIn .35s var(--ease) both; }
+@keyframes rvIn { from { opacity: 0; transform: translateY(-4px); } }
+[data-skin="void"] .r-actions button { font-size: 13px; padding: 7px 14px; }
+[data-skin="void"] .result:not(.sel) { padding-top: 18px; padding-bottom: 18px; }
+[data-skin="void"] .result.sel .r-mix { margin-top: 14px; }
+[data-skin="void"] .r-meta .relbar { display: none; }
