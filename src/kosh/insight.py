@@ -170,6 +170,18 @@ def _verhoeff(digits: str) -> bool:
     return c == 0
 
 
+_G36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def _gstin_ok(g: str) -> bool:
+    """GSTIN check character (mod 36), so a random 15-character code is not flagged."""
+    total = 0
+    for i, ch in enumerate(g[:14]):
+        v = _G36.index(ch) * (2 if i % 2 else 1)
+        total += v // 36 + v % 36
+    return _G36[(36 - total % 36) % 36] == g[14]
+
+
 # (code, label, why it matters, severity, pattern, validator)
 DETECTORS = [
     ("aadhaar", "Aadhaar number", "National ID. Checksum-verified (Verhoeff), so random 12-digit numbers are not flagged.", 3,
@@ -181,6 +193,8 @@ DETECTORS = [
     ("secret", "Password or key", "A password, private key or API token written in a file.", 3,
      re.compile(r"(?i)\b(?:password|passwd|pwd|passcode|api[_ -]?key|secret|token)\s*[:=]\s*\S{4,}"
                 r"|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"), None),
+    ("gstin", "GSTIN", "GST registration: state code, the holder's PAN, and a check character (verified).", 2,
+     re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b"), _gstin_ok),
     ("bank", "Bank account / IFSC", "IFSC codes and account numbers next to the word 'account'.", 2,
      re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b|(?i:\b(?:a/c|account)\s*(?:no\.?|number|#)?\s*[:\-]?\s*\d{9,18}\b)"), None),
     ("phone", "Phone number", "Indian mobile numbers (+91 or 10 digits starting 6 to 9).", 1,
@@ -200,7 +214,7 @@ def _mask(code: str, s: str) -> str:
         m = re.match(r"(?i)([a-z_ -]*\s*[:=]\s*)", s)
         head = m.group(1) if m else s[:4]
         return head + "•" * 8
-    keep = 4 if code in ("aadhaar", "card", "bank", "phone") else 2
+    keep = 4 if code in ("aadhaar", "card", "bank", "phone", "gstin") else 2
     vis = s[-keep:]
     return re.sub(r"[A-Za-z0-9]", "•", s[:-keep]) + vis
 
@@ -252,7 +266,6 @@ def privacy(eng) -> Dict[str, object]:
 # ===================================================================== versions (near-duplicates)
 _NPERM = 64
 _BANDS, _ROWS = 16, 4
-_MASKS = [int.from_bytes(hashlib.blake2b(str(i).encode(), digest_size=8).digest(), "big") for i in range(_NPERM)]
 
 
 def _shingles(terms: List[str], k: int = 4) -> set:
@@ -262,8 +275,33 @@ def _shingles(terms: List[str], k: int = 4) -> set:
 
 
 def _minhash(sh: set) -> List[int]:
-    hs = [int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big") for s in sh]
-    return [min(h ^ m for h in hs) for m in _MASKS] if hs else [0] * _NPERM
+    """One-permutation MinHash with densification (Shrivastava and Li, 2014): one hash per
+    phrase, split into 64 bins, the minimum of each bin is a signature slot. One pass instead
+    of 64; empty bins borrow from the next filled bin so similar sets still collide."""
+    sig = [_EMPTY] * _NPERM
+    for x in sh:
+        h = int.from_bytes(hashlib.blake2b(x.encode(), digest_size=8).digest(), "big")
+        b, v = h & 63, h >> 6
+        if v < sig[b]:
+            sig[b] = v
+    if _EMPTY in sig:
+        filled = [i for i in range(_NPERM) if sig[i] != _EMPTY]
+        if not filled:
+            return [0] * _NPERM
+        for i in range(_NPERM):
+            if sig[i] == _EMPTY:
+                j = next((k for k in filled if k > i), filled[0])
+                sig[i] = sig[j] ^ (i * 0x9E3779B97F4A7C15 & 0xFFFFFFFFFFFFFFFF)
+    return sig
+
+
+_EMPTY = 1 << 64
+_WORD = re.compile(r"[a-z0-9]+")
+
+
+def _words(text: str) -> List[str]:
+    """Fast words for near-duplicate detection: lowercase, no stemming, common words dropped."""
+    return [w for w in _WORD.findall(text.lower()) if w not in STOPWORDS]
 
 
 def _name_rank(name: str) -> float:
@@ -287,7 +325,7 @@ def _recency(m: dict) -> Tuple[float, float]:
 def versions(eng, threshold: float = 0.5) -> Dict[str, object]:
     """Groups of files that are versions of each other (final.docx, final_v2.docx, final_FINAL.docx).
 
-    Every file becomes a set of 4-word shingles, summarised by a 64-number MinHash signature.
+    Every file becomes a set of 4-word shingles, summarised by a 64-slot MinHash signature.
     Locality-sensitive hashing (16 bands of 4) proposes candidate pairs, so the folder is never
     compared all-against-all: work grows with the number of files, not its square. Candidates
     are then confirmed with exact Jaccard similarity. Each group says which copy is newest and
@@ -301,8 +339,7 @@ def versions(eng, threshold: float = 0.5) -> Dict[str, object]:
         texts = {m["id"]: eng.store.text(m["id"]) for m in metas}
     sh, buckets = {}, {}
     for m in metas:
-        terms = [t.term for t in content_tokens(texts[m["id"]] or "")]
-        s = _shingles(terms)
+        s = _shingles(_words(texts[m["id"]] or ""))
         if not s:
             continue
         sh[m["id"]] = s
@@ -398,6 +435,8 @@ def dates(eng, limit: int = 400) -> Dict[str, object]:
     items, seen = [], set()
     for m in metas:
         text = texts[m["id"]] or ""
+        if not DATE_RE.search(text):
+            continue
         ys = _YEAR_RE.findall(text)
         stamp = m.get("date") or m.get("mtime") or 0
         fy = int(max(set(ys), key=ys.count)) if ys else (datetime.fromtimestamp(stamp).year if stamp else date.today().year)

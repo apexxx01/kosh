@@ -4,6 +4,7 @@ Proprietor: Rakesh Sharma
 PAN: ZZZPZ9999Z
 Aadhaar: 9999 9999 9999
 Mobile: 98765 43210
+GSTIN: 27ZZZPZ9999Z1ZS
 Email: rakesh.sharma@example.com
 Registered office: Shop 14, Grain Market, Northfield
 

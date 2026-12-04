@@ -143,6 +143,23 @@ def measure_one(n_docs: int, n_queries: int) -> Dict[str, object]:
         def pct(p: float) -> float:
             return round(lat[min(len(lat) - 1, int(p * len(lat)))], 2)
 
+        # beyond search, at the same scale: each is a full pass over the folder (then cached per index version)
+        from . import insight
+        beyond = {}
+        for name, fn in (("privacy_scan", insight.privacy), ("versions", insight.versions), ("dates", insight.dates)):
+            t = time.perf_counter()
+            res = fn(eng)
+            beyond[name + "_ms"] = round((time.perf_counter() - t) * 1000, 1)
+            if name == "versions":
+                beyond["versions_candidate_pairs"] = res["candidate_pairs"]
+                beyond["versions_all_pairs"] = res["all_pairs"]
+        alat = []
+        for q in qs[:50]:
+            t = time.perf_counter()
+            insight.answer(eng, "what is " + q + "?")
+            alat.append((time.perf_counter() - t) * 1000)
+        alat.sort()
+        beyond["answer_p50_ms"] = round(alat[len(alat) // 2], 2)
         peak_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         peak_mb = peak_mb / (1024 * 1024) if sys.platform == "darwin" else peak_mb / 1024
         # warm start: a new engine loads the saved index, then re-scans (nothing changed)
@@ -167,7 +184,7 @@ def measure_one(n_docs: int, n_queries: int) -> Dict[str, object]:
             "peak_rss_mb": round(peak_mb, 1), "index_mb": round(index_bytes / (1024 * 1024), 2),
             "warm_start_seconds": round(warm_s, 3), "warm_unchanged": scan["unchanged"],
             "incremental_seconds": round(inc_s, 3), "incremental_changed": inc["changed"],
-            "incremental_found": found,
+            "incremental_found": found, "beyond": beyond,
         }
     finally:
         # restore the edited note so the corpus stays deterministic
