@@ -483,6 +483,67 @@ const Cosmos = (() => {
     setTimeout(() => { const n = $(sel); if (n) n.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }); }, 60);
   }
 
+  /* ================= SUGGESTIONS =================
+     Completions come from this folder's own vocabulary (with how many documents contain each
+     word), so you know a word exists before you search it. Empty box: your recent searches. */
+  const Suggest = (() => {
+    const q = $("#q"), box = el("div", "suggest"); box.id = "suggest"; box.setAttribute("role", "listbox");
+    $("#searchForm").appendChild(box);
+    let rows = [], sel = -1, open = false;
+    const recent = () => { try { return JSON.parse(localStorage.getItem("kosh-recent") || "[]"); } catch (e) { return []; } };
+    function remember(query) {
+      if (!query || !query.trim()) return;
+      const r = recent().filter((x) => x !== query); r.unshift(query);
+      try { localStorage.setItem("kosh-recent", JSON.stringify(r.slice(0, 8))); } catch (e) { /* private mode */ }
+    }
+    function hide() { open = false; box.classList.remove("on"); sel = -1; }
+    function render() {
+      const v = q.value; const m = v.match(/(\S+)$/); const tok = m && !/[:"*]/.test(m[1]) ? m[1].toLowerCase() : "";
+      box.textContent = ""; rows = []; sel = -1;
+      let list = [];
+      if (!v.trim()) list = recent().slice(0, 6).map((r) => ({ kind: "recent", text: r, full: r }));
+      else if (tok.length >= 2 && D.ov && D.ov.lexicon) {
+        const maxDf = D.ov.lexicon[0] ? D.ov.lexicon[0][1] : 1;
+        list = D.ov.lexicon.filter(([w]) => w.toLowerCase().startsWith(tok) && w.toLowerCase() !== tok).slice(0, 6)
+          .map(([w, df]) => ({ kind: "word", text: w, df, frac: df / maxDf, full: v.slice(0, v.length - m[1].length) + w }));
+      }
+      if (!list.length || document.activeElement !== q) { hide(); return; }
+      box.appendChild(el("div", "sg-h", list[0].kind === "recent" ? "Recent searches" : "Words in this folder"));
+      list.forEach((it, i) => {
+        const b = el("button", "sg-row"); b.type = "button"; b.setAttribute("role", "option");
+        b.appendChild(el("span", "sg-ic", it.kind === "recent" ? "↺" : "✦"));
+        const t = el("span", "sg-t");
+        if (it.kind === "word") { t.appendChild(el("b", "", it.text.slice(0, tok.length))); t.appendChild(document.createTextNode(it.text.slice(tok.length))); } else t.textContent = it.text;
+        b.appendChild(t);
+        if (it.kind === "word") { const bar = el("span", "sg-bar"); const f = el("i"); f.style.width = Math.max(6, it.frac * 100) + "%"; bar.appendChild(f); b.appendChild(bar); b.appendChild(el("span", "sg-n", `${it.df} doc${it.df === 1 ? "" : "s"}`)); }
+        else b.appendChild(el("span", "sg-n", "↵"));
+        b.onmousedown = (e) => { e.preventDefault(); pick(i); };
+        box.appendChild(b); rows.push({ b, it });
+      });
+      open = true; box.classList.add("on");
+    }
+    function paint() { rows.forEach((r, i) => r.b.classList.toggle("on", i === sel)); }
+    function pick(i) {
+      const r = rows[i]; if (!r) return;
+      q.value = r.it.full + (r.it.kind === "word" ? " " : "");
+      Sky.setQuery(q.value); hide();
+      if (r.it.kind === "recent") { clearTimeout(debounceT); Sky.boost(); runSearch(true); q.blur(); }
+      else { q.focus(); scheduleSearch(); setTimeout(render, 0); }
+    }
+    q.addEventListener("input", render);
+    q.addEventListener("focus", render);
+    q.addEventListener("blur", () => setTimeout(hide, 120));
+    q.addEventListener("keydown", (e) => {
+      if (!open || !rows.length) return;
+      if (e.key === "ArrowDown") { sel = (sel + 1) % rows.length; paint(); e.preventDefault(); e.stopImmediatePropagation(); }
+      else if (e.key === "ArrowUp") { if (sel <= 0) { hide(); return; } sel -= 1; paint(); e.preventDefault(); e.stopImmediatePropagation(); }
+      else if ((e.key === "Enter" || e.key === "Tab") && sel >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pick(sel); }
+      else if (e.key === "Escape") { hide(); }
+    }, true);
+    $("#searchForm").addEventListener("submit", hide);
+    return { remember, hide };
+  })();
+
   /* ================= STATUS BAR, MOTION, SCROLL ================= */
   function toggleMotion(force) {
     motion = typeof force === "boolean" ? force : !motion;
@@ -504,6 +565,7 @@ const Cosmos = (() => {
   }
   function clock() { const d = new Date(); $("#sbClock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) + " " + (Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Calcutta" || Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata" ? "IST" : ""); }
   function searched(res) {
+    if (res.total) Suggest.remember(res.corrected ? res.corrected.to : res.query);
     $("#sbLast").textContent = `last search ${res.took_ms} ms · ${nf(res.total)} hit${res.total === 1 ? "" : "s"}`;
   }
   function onScroll() {
