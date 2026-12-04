@@ -123,29 +123,27 @@ function sChaos() {
 
 function sBeyond() {
   const s = el("section", "slide dense");
-  add(s, el("div", "kicker", "Beyond search"), el("h2", null, "It also finds what you didn't think to search for."));
-  const g = el("div", "grid2");
-  const left = add(el("div"), el("h3", null, "Related files (press R)"));
-  const rel = D.related;
-  if (rel && rel.results.length) {
-    left.appendChild(el("p", "lead", `Live: files related to “${rel.source.title}”, from its most distinctive words, in ${rel.took_ms} ms.`));
-    const ul = el("ul");
-    for (const x of rel.results.slice(0, 3)) ul.appendChild(el("li", null, `${x.title} · shares ${x.shared.slice(0, 3).join(", ")}`));
-    left.appendChild(ul);
-  } else left.appendChild(el("p", "lead", "The follow-up email, the receipt, the older draft: one key away."));
-  const right = add(el("div"), el("h3", null, "Folder X-ray"));
-  const ov = D.overview;
-  if (ov && ov.topics.length) {
-    right.appendChild(el("p", "lead", "Live: what this folder is about, before typing anything (words that set files apart)."));
-    const chips = el("div", "chips");
-    for (const t of ov.topics.slice(0, 12)) chips.appendChild(el("span", "chip live", t.term));
-    right.appendChild(chips);
-  }
-  right.appendChild(add(el("ul"),
-    el("li", null, "A one-minute tour on first open, built from the folder's own data."),
-    el("li", null, "No AI and no upload: the same arithmetic as search, so it explains itself.")));
-  add(g, left, right);
+  add(s, el("div", "kicker", "Beyond search: the part people pay for"), el("h2", null, "It doesn't just find the file. It does the job."));
+  const g = el("div", "grid2 beyond4");
+  const tile = (title, lead) => { const t = add(el("div", "tile b4"), el("h3", null, title)); if (lead) t.appendChild(el("p", "lead", lead)); g.appendChild(t); return t; };
+  const a = D.answer;
+  const t1 = tile("Answers", "Ask in plain words; get the sentence, copied from the file, with its line. Never written by a model.");
+  if (a && a.answer) t1.appendChild(el("p", "quote", `“${a.question}” → ${a.answer.text} (${a.answer.path}, line ${a.answer.line})`));
+  const p = D.privacy;
+  const t2 = tile("Privacy scan", "Aadhaar, PAN, GSTIN, cards, passwords, bank details: masked, checksum-verified, before a folder is shared or uploaded.");
+  if (p) t2.appendChild(el("p", "quote", `Live: ${p.files_flagged} of ${p.files_scanned} files in this folder hold personal data; ${p.high} high-risk.`));
+  const v = D.versions;
+  const t3 = tile("Versions", "final, final_v2, FINAL: which copy is newest and what changed.");
+  if (v) t3.appendChild(el("p", "quote", `Live: ${v.groups.length} set${v.groups.length === 1 ? "" : "s"} of copies; ${v.candidate_pairs} pairs checked out of ${v.all_pairs.toLocaleString()} (locality-sensitive hashing).`));
+  const d = D.dates;
+  const t4 = tile("Deadlines", "Every date written in the folder, on one timeline, deadlines marked.");
+  if (d) t4.appendChild(el("p", "quote", `Live: ${d.total} dates, ${d.upcoming} still ahead.`));
   s.appendChild(g);
+  const big = D.receipts && D.receipts.scale && D.receipts.scale.slice().sort((x, y) => y.docs - x.docs)[0];
+  if (big && big.beyond) {
+    const b = big.beyond;
+    s.appendChild(el("p", "src", `Measured at ${big.docs.toLocaleString()} synthetic notes on this laptop (commit ${D.receipts.commit}): privacy scan ${(b.privacy_scan_ms / 1000).toFixed(1)} s, versions ${(b.versions_ms / 1000).toFixed(1)} s (hashing skips the ${(b.versions_all_pairs / 1e9).toFixed(1)} billion file-to-file comparisons; the synthetic notes hold no copies), answers ${b.answer_p50_ms} ms typical. All four cached per index version.`));
+  }
   return s;
 }
 
@@ -296,6 +294,12 @@ async function boot() {
   try { D.receipts = await getJSON("/api/receipts"); } catch (e) { D.receipts = null; }
   try { D.stats = await getJSON("/api/stats"); } catch (e) { D.stats = null; }
   try { D.overview = await getJSON("/api/overview"); } catch (e) { D.overview = null; }
+  for (const k of ["privacy", "versions", "dates"]) { try { D[k] = await getJSON("/api/" + k); } catch (e) { D[k] = null; } }
+  try {
+    const root = (D.stats && D.stats.root) || "";
+    const q = /office/.test(root) ? "How much is the Sharma engagement fee?" : "When is the hostel fee due?";
+    D.answer = await getJSON("/api/answer?q=" + encodeURIComponent(q));
+  } catch (e) { D.answer = null; }
   try {
     const top = (await getJSON("/api/search?q=" + encodeURIComponent("hostel fee") + "&limit=1")).results[0];
     D.related = top ? await getJSON("/api/related?id=" + top.id + "&limit=3") : null;

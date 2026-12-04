@@ -149,3 +149,8 @@ table.deck-table { border-collapse: collapse; font-size: .72em; width: 100%; max
   box-shadow: 0 0 0 14px rgba(169, 188, 255, .06), 0 0 0 38px rgba(169, 188, 255, .03), 0 0 60px 16px rgba(150, 175, 255, .45); }
 [data-skin="void"] .yes { color: var(--blue); }
 [data-skin="void"] .deck-table tr.us td { background: rgba(169, 188, 255, .07); }
+
+/* beyond-search slide: four tiles */
+.beyond4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.tile.b4 { padding: 18px 22px; } .tile.b4 h3 { margin: 0 0 6px; } .tile.b4 .lead { font-size: .62em; margin: 0 0 10px; }
+.tile.b4 .quote { font: .5em/1.45 var(--mono); color: var(--blue, #a9bcff); margin: 0; }

@@ -42,6 +42,29 @@ In the app: click the folder chip (or press `F`) and choose **Chaos folder** to 
 
 Query syntax: `"exact phrase"`, `-exclude`, `invoice OR bill`, `recur*`, `type:email`, `in:lectures`, `filename:budget`, `after:2024-09-01`.
 
+## Beyond search: the part people pay for
+
+Finding files is a solved problem; there are many open-source indexers. Kosh's paying user is a professional whose client folders must never be uploaded (a CA practice, a law firm), so the same index also does the job that comes after the search. Press `A` in the app for the **Workbench**, or scroll the home page to *Beyond search*. Try it on the bundled fictional accounting office: press `F`, then **Accounting office (demo)**.
+
+- **Answers.** Ask in plain words (*when is GSTR-3B due?*, *how much is the Sharma engagement fee?*) and get the sentence that answers it, with the exact amount or date highlighted, the file and the line. The question's wording picks what to look for (when means a date, how much means money, who means a name); the question's words are ranked with BM25; each sentence in the top files is scored on how rare the question words it contains are, plus a bonus when it holds the right kind of answer. **Extractive only**: it copies a sentence and never writes one, so it cannot invent an answer, and "nothing answers that" is said plainly.
+- **Privacy scan.** Aadhaar numbers (Verhoeff checksum), PAN, GSTIN (mod-36 check character), card numbers (Luhn), passwords and API keys, IFSC and account numbers, phone numbers and email addresses, per file with the line. Values are **masked on screen**; the scan never copies, changes or uploads anything. Checksums mean random digits are not flagged. India's DPDP Rules were notified in November 2025; knowing where personal data sits is the first step. This is a finder, not legal advice.
+- **Versions.** `final.docx`, `final_v2.docx`, `final_FINAL.docx`: groups of near-identical files, which one is newest (modified time, then the file name), and how many lines each older copy has that the newest doesn't. Each file becomes a set of 4-word phrases summarised by a 64-slot one-permutation MinHash; locality-sensitive hashing (16 bands of 4) proposes only likely pairs, and exact Jaccard similarity confirms them, so the work grows with the number of files, not its square.
+- **Deadlines.** Every date written in the folder on one timeline, soonest first, with sentences containing *due*, *by*, *until*, *exam* marked as deadlines. A date without a year takes the year written in the same file, rolling into next year when a December note says "10 January".
+
+All four are JSON endpoints too (`/api/answer?q=`, `/api/privacy`, `/api/versions`, `/api/dates`), cached per index version.
+
+**Measured at scale** (`kosh bench`, 50,000 synthetic notes, commit `a76b3e9`, Apple M5): privacy scan 7.0 s, versions 4.0 s, every date 10.6 s, answers 30.45 ms typical. Search itself stays at 20.21 ms typical. Peak memory: 1,163 MB for the index (about 1.2 GB), 1,490 MB with all four passes run. The synthetic notes contain no copies, so LSH proposed 0 pairs where comparing every pair would mean 1,197,292,645.
+
+## Business model (a hypothesis we will test)
+
+| | Who | What they get |
+|---|---|---|
+| Free | Students, personal folders | Search, receipts, Health, Related files, Answers |
+| Pro (about ₹4,000 a year) | CAs, lawyers, consultants | Privacy scan, Versions, Deadlines, exports |
+| Firm (next) | Practices with shared drives | One index per client folder, the same JSON API for their tools |
+
+No users or revenue yet; the next step is three pilot practices. Why it can grow: the engine is a library with a JSON API and plug-in registries (sources, extractors, rankers, index stores), every new feature runs on the same index, and the honest limit (the index lives in memory) is named in *Scale* below.
+
 ## How it works
 
 `Source → Extractor → Tokenizer → Positional index → Query parser → Ranker (BM25) → Snippets → UI / CLI / JSON API`

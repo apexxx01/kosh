@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-04 07:33:55 +0530",
-  "commit": "85ba857",
+  "generated_at": "2026-12-04 11:54:32 +0530",
+  "commit": "a76b3e9",
   "machine": {
     "os": "Darwin 27.2.0",
     "arch": "arm64",
@@ -14,63 +14,90 @@
       "docs": 1000,
       "terms": 20321,
       "avg_words": 99.8,
-      "index_seconds": 0.516,
-      "docs_per_second": 1939.5,
+      "index_seconds": 0.528,
+      "docs_per_second": 1892.8,
       "queries": 200,
       "queries_with_hits": 178,
-      "p50_ms": 1.12,
-      "p95_ms": 2.59,
-      "p99_ms": 2.95,
-      "mean_ms": 1.32,
-      "peak_rss_mb": 57.8,
+      "p50_ms": 1.16,
+      "p95_ms": 2.65,
+      "p99_ms": 2.98,
+      "mean_ms": 1.35,
+      "peak_rss_mb": 57.6,
       "index_mb": 3.84,
       "warm_start_seconds": 0.061,
       "warm_unchanged": 1000,
-      "incremental_seconds": 0.069,
+      "incremental_seconds": 0.072,
       "incremental_changed": 1,
       "incremental_found": 1,
+      "beyond": {
+        "privacy_scan_ms": 134.6,
+        "versions_ms": 76.1,
+        "versions_candidate_pairs": 0,
+        "versions_all_pairs": 487578,
+        "dates_ms": 205.5,
+        "answer_p50_ms": 3.26,
+        "peak_rss_after_mb": 80.6
+      },
       "size": 1000
     },
     {
       "docs": 10000,
       "terms": 39826,
       "avg_words": 102.1,
-      "index_seconds": 5.334,
-      "docs_per_second": 1874.9,
+      "index_seconds": 4.724,
+      "docs_per_second": 2116.7,
       "queries": 200,
       "queries_with_hits": 198,
-      "p50_ms": 4.42,
-      "p95_ms": 8.7,
-      "p99_ms": 8.94,
-      "mean_ms": 4.71,
-      "peak_rss_mb": 265.7,
+      "p50_ms": 4.51,
+      "p95_ms": 9.09,
+      "p99_ms": 9.57,
+      "mean_ms": 4.86,
+      "peak_rss_mb": 265.5,
       "index_mb": 38.44,
-      "warm_start_seconds": 0.616,
+      "warm_start_seconds": 0.606,
       "warm_unchanged": 10000,
-      "incremental_seconds": 0.437,
+      "incremental_seconds": 0.439,
       "incremental_changed": 1,
       "incremental_found": 1,
+      "beyond": {
+        "privacy_scan_ms": 1401.7,
+        "versions_ms": 771.7,
+        "versions_candidate_pairs": 0,
+        "versions_all_pairs": 47780200,
+        "dates_ms": 2104.3,
+        "answer_p50_ms": 8.0,
+        "peak_rss_after_mb": 331.5
+      },
       "size": 10000
     },
     {
       "docs": 50000,
       "terms": 79879,
       "avg_words": 102.4,
-      "index_seconds": 24.122,
-      "docs_per_second": 2072.8,
+      "index_seconds": 24.305,
+      "docs_per_second": 2057.2,
       "queries": 200,
       "queries_with_hits": 200,
-      "p50_ms": 20.35,
-      "p95_ms": 40.79,
-      "p99_ms": 42.56,
-      "mean_ms": 21.41,
-      "peak_rss_mb": 1181.0,
+      "p50_ms": 20.21,
+      "p95_ms": 40.87,
+      "p99_ms": 44.06,
+      "mean_ms": 21.2,
+      "peak_rss_mb": 1163.0,
       "index_mb": 196.14,
-      "warm_start_seconds": 3.716,
+      "warm_start_seconds": 3.72,
       "warm_unchanged": 50000,
-      "incremental_seconds": 2.036,
+      "incremental_seconds": 2.009,
       "incremental_changed": 1,
       "incremental_found": 1,
+      "beyond": {
+        "privacy_scan_ms": 7007.5,
+        "versions_ms": 4027.1,
+        "versions_candidate_pairs": 0,
+        "versions_all_pairs": 1197292645,
+        "dates_ms": 10575.1,
+        "answer_p50_ms": 30.45,
+        "peak_rss_after_mb": 1490.1
+      },
       "size": 50000
     }
   ],
@@ -85,7 +112,7 @@
       "ignored": 5
     },
     "crashes": 0,
-    "seconds": 2.302
+    "seconds": 2.267
   },
   "relevance": {
     "queries": 41,
@@ -111,22 +138,22 @@
     ]
   },
   "tests": {
-    "count": 240,
+    "count": 250,
     "passed": true,
     "seconds": 12.1,
     "python": "3.15.2",
     "runs": [
       {
         "python": "3.15.2",
-        "count": 240,
+        "count": 250,
         "passed": true,
         "seconds": 12.1
       },
       {
         "python": "3.9.6",
-        "count": 240,
+        "count": 250,
         "passed": true,
-        "seconds": 14.4
+        "seconds": 14.5
       }
     ]
   },
