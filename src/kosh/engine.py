@@ -15,6 +15,7 @@ import hashlib
 import heapq
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -47,6 +48,9 @@ VARIANT_COVERAGE = 0.25
 VARIANT_FACTOR = 0.85    # and the exact form you typed is mildly preferred over other forms
 PHASE2_TOP = 200
 VIEWER_MAX_CHARS = 1_500_000
+
+
+_SURROGATES = re.compile("[\ud800-\udfff]")
 
 
 class Cancelled(Exception):
@@ -352,6 +356,10 @@ class Engine:
             raw = read_bytes(abs_path, self.max_bytes)
             size = raw.size
             edocs = (fn or extract_unknown)(abs_path, raw)
+            for ed in edocs:   # a reader (or plug-in) emitting lone surrogates must not break saving the index
+                ed.text = _SURROGATES.sub("", ed.text)
+                if ed.title:
+                    ed.title = _SURROGATES.sub("", ed.title)
             warnings: List[Tuple[str, str]] = []
             for d in edocs:
                 warnings.extend(d.warnings)
@@ -779,6 +787,81 @@ class Engine:
                 "kind": meta["kind"], "sub": meta.get("sub"), "size": meta["size"], "mtime": meta["mtime"],
                 "lines": meta.get("lines"), "email": meta.get("meta") or None, "text": shown,
                 "clipped": clipped, "highlights": hl, "abs": meta.get("abs")}
+
+    # ================================================================ related files
+    def related(self, doc_id: int, limit: int = 6, k_terms: int = 16) -> Optional[dict]:
+        """Files that talk about the same things as this one, and the words that link them.
+
+        The source's most distinctive words (BM25 weight in the source: frequent there, rare in the
+        folder) become a weighted query; every other document is scored on those words with the same
+        ranker as search. Similarity = that score / the source's score against itself, so 100% means
+        "uses these words as heavily as the source does". Deterministic, explainable, no AI."""
+        t0 = time.perf_counter()
+        d = int(doc_id)
+        with self.lock:
+            st = self.store
+            meta = st.doc(d)
+            if meta is None:
+                return None
+            n, avgdl, rk = st.n_docs, st.avgdl, self.ranker
+
+            def tf(term: str, doc: int) -> float:
+                return len(st.postings.get(term, {}).get(doc, ())) + 2 * st.titles.get(term, {}).get(doc, 0)
+
+            def dl(doc: int) -> int:
+                m = st.doc(doc)
+                return (m or {}).get("length", 1) or 1
+
+            cands = []
+            for term in st.doc_terms.get(d, []):
+                df = st.df(term)
+                if df < 2 or df > max(2, n // 2) or term.isdigit() or len(term) < 3:
+                    continue      # unique to this file (links nothing) or everywhere (links everything)
+                idf = rk.idf(n, df)
+                w, _ = rk.term_score(tf(term, d), idf, dl(d), avgdl)
+                cands.append((w, term, idf))
+            cands.sort(reverse=True)
+            top = cands[:k_terms]
+            if not top:
+                return {"source": {"id": d, "title": meta["title"], "path": meta["path"]}, "terms": [],
+                        "results": [], "took_ms": round((time.perf_counter() - t0) * 1000, 2),
+                        "note": "This file has no words it shares with other files."}
+            wmax = top[0][0]
+            self_score = sum(w * (w / wmax) for w, _, _ in top)
+            scores: Dict[int, float] = {}
+            shared: Dict[int, List[Tuple[float, str]]] = {}
+            for w, term, idf in top:
+                for e in st.docs_with(term) | set(st.titles.get(term, {})):
+                    if e == d:
+                        continue
+                    s, _ = rk.term_score(tf(term, e), idf, dl(e), avgdl)
+                    c = s * (w / wmax)
+                    scores[e] = scores.get(e, 0.0) + c
+                    shared.setdefault(e, []).append((c, term))
+            # Coverage, like search: a file sharing one or two minor words is a coincidence, not a relative.
+            total_w = sum(w / wmax for w, _, _ in top)
+            wt = {t: w / wmax for w, t, _ in top}
+            for e in list(scores):
+                cov = sum(wt[t] for _, t in shared[e]) / total_w
+                if len(shared[e]) < 2:
+                    del scores[e]
+                    continue
+                scores[e] *= cov ** 0.5
+            ranked = sorted(scores.items(), key=lambda x: (-x[1], x[0]))[:max(1, min(int(limit), 20))]
+            out = []
+            for e, s in ranked:
+                m = st.doc(e)
+                words = [self._label(e, t) for _, t in sorted(shared[e], reverse=True)[:5]]
+                out.append({"id": e, "title": m["title"], "path": m["path"], "kind": m["kind"], "sub": m.get("sub"),
+                            "score": round(s, 3), "similarity": round(min(1.0, s / self_score), 3),
+                            "shared": words, "shared_count": len(shared[e])})
+            terms = [{"term": self._label(d, t), "weight": round(w / wmax, 3), "df": st.df(t)} for w, t, _ in top]
+        return {"source": {"id": d, "title": meta["title"], "path": meta["path"]}, "terms": terms, "results": out,
+                "took_ms": round((time.perf_counter() - t0) * 1000, 2)}
+
+    def _label(self, d: int, stem_: str) -> str:
+        forms = self._forms(d, stem_)
+        return forms[0] if forms else stem_
 
     def health(self) -> dict:
         with self.lock:

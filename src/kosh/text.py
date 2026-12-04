@@ -36,8 +36,10 @@ def _mark_class() -> str:
 _MARKS = _mark_class()
 _WORD = r"(?:[^\W" + _CJK + r"]|[" + _MARKS + r"])+"
 TOKEN_RE = re.compile(
-    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"          # e-mail address
-    r"|\d+(?:[.,:/-]\d+)+"                    # 3.14, 1,200, 10:30, 2024-01-05
+    # Both of the next two start only at the beginning of a run and have length caps, so a
+    # 1 MB line of "-----" or digits is scanned once, not once per character (that was quadratic).
+    r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}"   # e-mail address (RFC length limits)
+    r"|(?<!\d)\d{1,24}(?:[.,:/-]\d{1,24}){1,8}"                 # 3.14, 1,200, 10:30, 2024-01-05
     r"|(?<![\w+#])[A-Za-z]{1,2}(?:\+\+|#)(?![\w+#])"  # C++, C#, F#: languages people search for
     r"|[" + _CJK + r"]"                       # one CJK character
     r"|" + _WORD + r"(?:['’]" + _WORD + r")*",  # words (combining marks kept inside), don't, O'Neil

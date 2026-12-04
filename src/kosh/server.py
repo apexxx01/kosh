@@ -35,7 +35,8 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/pitch": ("pitch.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
-    "/hud.css": ("hud.css", "text/css; charset=utf-8"),
+    "/void.css": ("void.css", "text/css; charset=utf-8"),
+    "/tour.js": ("tour.js", "text/javascript; charset=utf-8"),
     "/skin.js": ("skin.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/pitch.js": ("pitch.js", "application/javascript; charset=utf-8"),
@@ -313,6 +314,11 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
                     return self._err(404, "That document is no longer in the index.")
                 doc.pop("abs", None)
                 return self._json(doc)
+            if path == "/api/related":
+                rel = eng.related(_int(qs.get("id"), -1), limit=max(1, min(_int(qs.get("limit"), 6), 20)))
+                if rel is None:
+                    return self._err(404, "That document is no longer in the index.")
+                return self._json(rel)
             if path == "/api/health":
                 return self._json(eng.health())
             if path == "/api/stats":

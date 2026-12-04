@@ -112,18 +112,18 @@ async function boot() {
   $("#q").value = S.q;
   $("#sort").value = S.sort;
   $("#ranker").value = S.ranker;
-  ["demo notes", "recurion", '"machine learning"', "hostel fee", "type:email interview", "ticket 4821"].forEach((t) => {
+  ["recurion", '"machine learning"', "hostel fee", "type:email interview", "ticket 4821"].forEach((t) => {
     const c = el("button", "chip", t);
     c.onclick = () => { $("#q").value = t; runSearch(true); };
     $("#tryChips").appendChild(c);
   });
-  $("#tryChips").firstChild.remove();
   bindEvents();
   HUD.init();
   await pollStatus(true);
-  HUD.bootSequence();
   setInterval(pollStatus, 1500);
   $("#q").focus();
+  Tour.bind();
+  Tour.maybeFirstRun();
 }
 
 function fillRankers(meta) {   // built-in rankers plus any loaded with --plugin
@@ -259,6 +259,7 @@ function renderWelcome() {
   $("#facets").textContent = "";
   $("#folderFacets").textContent = "";
   $("#welcome").hidden = false;
+  document.body.classList.remove("searching");
   const n = S.status ? S.status.docs : 0;
   $("#summary").textContent = n ? `${n.toLocaleString()} documents indexed and ready.` : "";
   S.results = []; S.sel = -1;
@@ -326,6 +327,7 @@ function renderResults(res) {
     $("#summary").textContent = `Searched ${res.searched.toLocaleString()} documents in ${res.took_ms} ms.`;
     return;
   }
+  document.body.classList.add("searching");
   const sum = $("#summary");
   sum.textContent = "";
   sum.appendChild(el("b", "", res.total.toLocaleString()));
@@ -447,6 +449,10 @@ function renderResult(r, i) {
   const open = el("button", "", "Open");
   open.onclick = () => openViewer(i);
   actions.appendChild(open);
+  const relb = el("button", "", "Related files");
+  relb.title = "Files that talk about the same things (R)";
+  relb.onclick = () => toggleRelated(row, r);
+  actions.appendChild(relb);
   const copy = el("button", "", "Copy path");
   copy.onclick = () => copyText(r.path, "Path copied");
   actions.appendChild(copy);
@@ -459,6 +465,49 @@ function renderResult(r, i) {
   row.appendChild(body);
   row.addEventListener("click", (e) => { if (e.target === row || e.target.classList.contains("snip")) { S.sel = i; markSel(); } });
   return row;
+}
+
+/* Related files: the source's most distinctive words become a weighted query (see Engine.related).
+   Shows why each file is related (the shared words), and opens it in the viewer on click. */
+async function toggleRelated(row, r) {
+  const existing = row.querySelector(".related");
+  if (existing) { existing.remove(); return; }
+  const box = el("div", "related");
+  box.appendChild(el("div", "rel-head", "Finding files that talk about the same things…"));
+  row.querySelector(".r-body").appendChild(box);
+  let res;
+  try { res = await api("/api/related", { id: r.id, limit: 6 }); } catch (e) { box.textContent = e.message; return; }
+  box.textContent = "";
+  const head = el("div", "rel-head");
+  head.appendChild(el("b", "", "Related files"));
+  head.appendChild(document.createTextNode(` · found in ${res.took_ms} ms from this file's most distinctive words`));
+  box.appendChild(head);
+  if (res.terms.length) {
+    const tw = el("div", "rel-terms");
+    for (const t of res.terms.slice(0, 10)) {
+      const c = el("span", "rel-term", t.term);
+      c.style.setProperty("--w", t.weight);
+      c.title = `weight ${Math.round(t.weight * 100)}% · in ${t.df} documents`;
+      tw.appendChild(c);
+    }
+    box.appendChild(tw);
+  }
+  if (!res.results.length) { box.appendChild(el("div", "muted", res.note || "No other file shares enough of these words.")); return; }
+  const best = res.results[0].score || 1;
+  for (const x of res.results) {
+    const it = el("button", "rel-item");
+    const bar = el("span", "rel-bar"); const f = el("i"); f.style.width = Math.max(4, 100 * x.score / best) + "%"; bar.appendChild(f);
+    it.appendChild(bar);
+    const txt = el("span", "rel-txt");
+    txt.appendChild(el("b", "", x.title));
+    txt.appendChild(el("span", "rel-path", x.path + (x.sub ? " · #" + x.sub : "")));
+    txt.appendChild(el("span", "rel-why", "shares: " + x.shared.join(", ")));
+    it.appendChild(txt);
+    it.appendChild(el("span", "rel-pct", Math.round(x.similarity * 100) + "%"));
+    it.title = `${x.shared_count} of this file's ${res.terms.length} key words · overlap ${Math.round(x.similarity * 100)}% of the file with itself`;
+    it.onclick = () => openDoc(x.id);
+    box.appendChild(it);
+  }
 }
 
 function toggleReceipt(row, r) {
@@ -526,8 +575,11 @@ async function openViewer(i) {
   const r = S.results[i];
   if (!r) return;
   S.sel = i; markSel();
+  return openDoc(r.id);
+}
+async function openDoc(id) {
   let doc;
-  try { doc = await api("/api/doc", { id: r.id, q: S.q }); } catch (e) { toast(e.message); return; }
+  try { doc = await api("/api/doc", { id, q: S.q }); } catch (e) { toast(e.message); return; }
   $("#vTitle").textContent = doc.title || doc.name;
   $("#vPath").textContent = doc.path + (doc.sub ? `  ·  email #${doc.sub}` : "");
   const metaBits = [`${(doc.lines || 0).toLocaleString()} lines`, fmtSize(doc.size), "modified " + fmtDate(doc.mtime)];
@@ -654,22 +706,22 @@ async function switchFolder(path) {
 
 /* ---------- theme / clipboard ---------- */
 function applyTheme(t) {
-  if (document.documentElement.dataset.skin === "hud") { document.documentElement.dataset.theme = "dark"; return; }
+  if (document.documentElement.dataset.skin === "void") { document.documentElement.dataset.theme = "dark"; return; }
   const theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   document.documentElement.dataset.theme = theme;
 }
-/* T or the ◐ button: HUD -> calm light -> calm dark -> HUD. */
+/* T or the ◐ button: void (default) -> plain light -> plain dark -> void. */
 function cycleLook() {
   const root = document.documentElement;
-  const cur = root.dataset.skin === "hud" ? "hud" : root.dataset.theme === "dark" ? "dark" : "light";
-  const next = { hud: "light", light: "dark", dark: "hud" }[cur];
+  const cur = root.dataset.skin === "void" ? "void" : root.dataset.theme === "dark" ? "dark" : "light";
+  const next = { void: "light", light: "dark", dark: "void" }[cur];
   try {
-    localStorage.setItem("kosh-skin", next === "hud" ? "hud" : "calm");
-    if (next !== "hud") localStorage.setItem("kosh-theme", next);
+    localStorage.setItem("kosh-skin", next === "void" ? "void" : "calm");
+    if (next !== "void") localStorage.setItem("kosh-theme", next);
   } catch (e) { /* private mode */ }
-  root.dataset.skin = next === "hud" ? "hud" : "calm";
-  root.dataset.theme = next === "hud" ? "dark" : next;
-  toast(next === "hud" ? "HUD look" : "Calm look (" + next + ")");
+  root.dataset.skin = next === "void" ? "void" : "calm";
+  root.dataset.theme = next === "void" ? "dark" : next;
+  toast(next === "void" ? "Void look" : "Plain look (" + next + ")");
   HUD.redraw();
 }
 function copyText(t, msg) {
@@ -747,6 +799,7 @@ function bindEvents() {
     else if (k === "j" || k === "ArrowDown") { if (S.results.length) { S.sel = Math.min(S.results.length - 1, S.sel + 1); markSel(); e.preventDefault(); } }
     else if (k === "k" || k === "ArrowUp") { if (S.results.length) { S.sel = Math.max(0, S.sel - 1); markSel(); e.preventDefault(); } }
     else if (k === "Enter" || k === "o") { if (S.sel >= 0) openViewer(S.sel); }
+    else if (k === "r") { const row = document.querySelector(`.result[data-index="${S.sel}"]`); if (row) toggleRelated(row, S.results[S.sel]); }
     else if (k === "w") { const row = document.querySelector(`.result[data-index="${S.sel}"]`); if (row) toggleReceipt(row, S.results[S.sel]); }
     else if (k === "h") { e.preventDefault(); openHealth(); }
     else if (k === "f") { e.preventDefault(); openFolderDlg(); }   // don't type the "f" into the path box
@@ -768,7 +821,7 @@ setInterval(() => {
    (/api/status, /api/stats, /api/health, /api/search, /api/receipts). Search time is the
    engine's own measurement (took_ms); server errors are counted in this browser. ---------- */
 const HUD = (() => {
-  const on = () => document.documentElement.dataset.skin === "hud";
+  const on = () => document.documentElement.dataset.skin === "void";
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const nf = (n) => Number(n || 0).toLocaleString();
   const D = { stats: null, health: null, receipts: null, lat: [], queries: 0, last: null };
@@ -803,14 +856,6 @@ const HUD = (() => {
   async function init() {
     try { D.receipts = await api("/api/receipts"); } catch (e) { D.receipts = null; }
     scale();
-    const tickClock = () => { const c = $("#clock"); if (c) c.textContent = new Date().toLocaleTimeString([], { hour12: false }) + " LOCAL"; };
-    tickClock(); setInterval(tickClock, 1000);
-    setInterval(() => {
-      if (!on() || calm.matches) return;
-      const b = document.querySelector(".brand-name");
-      if (!b) return;
-      b.classList.remove("glitch"); void b.offsetWidth; b.classList.add("glitch");
-    }, 9000);
   }
   function scale() {
     const r = D.receipts;
@@ -830,6 +875,7 @@ const HUD = (() => {
     if (!p) return;
     const ok = st.state === "ready" && !st.missing;
     p.classList.toggle("off", !ok);
+    vitals();
     t.textContent = st.state === "building" ? "INDEXING " + nf(st.progress && st.progress.files) : st.missing ? "FOLDER MISSING" : ok ? "LIVE" : st.state.toUpperCase();
   }
   async function stats() {
@@ -843,7 +889,7 @@ const HUD = (() => {
     const names = { note: "Notes", email: "Emails", doc: "Docs", web: "Web" };
     const max = Math.max(1, ...Object.values(s.kinds || {}));
     for (const [kind, n] of Object.entries(s.kinds || {}).sort((a, b) => b[1] - a[1])) k.appendChild(row(names[kind] || kind, n / max, nf(n), kind === "doc"));
-    ticker();
+    ticker(); vitals();
   }
   function health(h) {
     D.health = h;
@@ -857,7 +903,7 @@ const HUD = (() => {
       li.appendChild(document.createTextNode(label)); li.appendChild(el("b", "", nf(c[k] || 0))); leg.appendChild(li);
     }
     $("#hHealthTotal").textContent = nf(total) + " entries";
-    ticker();
+    ticker(); vitals();
   }
   function errors() {
     const n = S.serverErrors || 0;
@@ -901,9 +947,9 @@ const HUD = (() => {
     const pts = D.lat.map((v, i) => `${(i * dx).toFixed(1)},${(H - 4 - (H - 10) * v / max).toFixed(1)}`).join(" ");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const last = D.lat[n - 1];
-    svg.innerHTML = `<polyline points="${pts}" fill="none" stroke="#eaeaea" stroke-width="1.5"/>` +
-      `<circle cx="${((n - 1) * dx).toFixed(1)}" cy="${(H - 4 - (H - 10) * last / max).toFixed(1)}" r="3.5" fill="#ff2a2a"/>` +
-      `<text x="4" y="11" fill="#8b8b8b" font-size="9" font-family="ui-monospace,monospace">MAX ${max} MS</text>`;
+    svg.innerHTML = `<polyline points="${pts}" fill="none" stroke="rgba(245,245,247,.75)" stroke-width="1.5" stroke-linejoin="round"/>` +
+      `<circle cx="${((n - 1) * dx).toFixed(1)}" cy="${(H - 4 - (H - 10) * last / max).toFixed(1)}" r="3.5" fill="#ffb35c"/>` +
+      `<text x="4" y="11" fill="#8e8e93" font-size="10" font-family="ui-monospace,monospace">max ${max} ms</text>`;
   }
   function ticker() {
     const tr = $("#tickerTrack");
@@ -954,44 +1000,31 @@ const HUD = (() => {
     }
     return wrap;
   }
-  async function bootSequence() {
-    let seen = false;
-    try { seen = sessionStorage.getItem("kosh-booted") === "1"; sessionStorage.setItem("kosh-booted", "1"); } catch (e) { seen = true; }
-    if (seen || !on() || calm.matches || !S.status || S.status.state !== "ready") return;
-    if (!D.stats) await stats();
-    const s = D.stats, h = D.health || S.health;
-    if (!s) return;
-    const box = $("#boot"), log = $("#bootLog");
-    log.textContent = "";
-    log.appendChild(el("span", "b-name", (S.meta && S.meta.name) || ""));
-    const lines = [
-      `> mount    ${shortRoot(s.root)}`,
-      `> scan     ${nf(s.files)} files`,
-      `> index    ${nf(s.docs)} documents · ${nf(s.terms)} unique terms`,
-      h ? `> health   ${h.counts.indexed} ok · ${h.counts.warning} note · ${h.counts.empty} empty · ${h.counts.skipped} unreadable · ${h.counts.ignored} ignored` : "",
-      `> ranker   ${s.ranker === "bm25" ? "BM25 · k1 1.2 · b 0.6" : s.ranker}`,
-      `> network  127.0.0.1 only`,
-    ].filter(Boolean);
-    box.hidden = false;
-    let stop = false;
-    const done = () => { if (stop) return; stop = true; box.classList.add("out"); setTimeout(() => { box.hidden = true; box.classList.remove("out"); }, 360); $("#q").focus(); };
-    box.onclick = done;
-    const key = () => { done(); document.removeEventListener("keydown", key, true); };
-    document.addEventListener("keydown", key, true);
-    for (const ln of lines) {
-      if (stop) return;
-      log.appendChild(document.createTextNode(ln + "\n"));
-      await new Promise((r) => setTimeout(r, 140));
+  function vitals() {
+    const box = $("#vitals");
+    if (!box) return;
+    const s = D.stats, h = D.health || S.health, st = S.status;
+    box.textContent = "";
+    const item = (num, label, cls, title) => {
+      const it = el("span", "vt" + (cls ? " " + cls : ""));
+      if (title) it.title = title;
+      if (num !== null) it.appendChild(el("b", "", num));
+      it.appendChild(document.createTextNode(label));
+      box.appendChild(it);
+    };
+    const live = st && st.state === "ready" && !st.missing;
+    item(null, live ? "live index" : st && st.state === "building" ? "indexing…" : "offline", live ? "live" : "", "The folder is re-checked every second; changes are searchable within a couple of seconds");
+    if (s) { item(nf(s.docs), " documents"); item(nf(s.files), " files"); item(nf(s.terms), " words indexed"); }
+    if (h) {
+      const bad = (h.counts.skipped || 0) + (h.counts.empty || 0);
+      if (bad) item(nf(bad), bad === 1 ? " file explained in Health" : " files explained in Health", "warn", "Empty or unreadable files are listed with a reason, never fatal (H)");
+      else item(null, "every file readable", "", "Nothing empty or unreadable in this folder (H opens the Health report)");
     }
-    const ok = el("span", "ok", "> ready_");
-    log.appendChild(ok);
-    await new Promise((r) => setTimeout(r, 650));
-    document.removeEventListener("keydown", key, true);
-    done();
+    item(null, "nothing leaves 127.0.0.1", "", "The app only listens on this computer and makes no outbound connections");
   }
   function redraw() { spark(); ticker(); }
   addEventListener("resize", spark);
-  return { init, live, stats, health, errors, query, mix, bootSequence, redraw };
+  return { init, live, stats, health, errors, query, mix, redraw, vitals };
 })();
 
 boot();

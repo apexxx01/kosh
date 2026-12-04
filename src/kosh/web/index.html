@@ -7,9 +7,10 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/skin.js"></script>
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/hud.css">
+<link rel="stylesheet" href="/void.css">
 </head>
 <body>
+<div class="cosmos" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div><div class="nebula"></div></div>
 <header class="topbar">
   <a class="brand" href="/" aria-label="Home"><img src="/logo.svg" alt="" class="brand-mark"><span class="brand-name" data-app-name></span><span class="rev hud-only" id="rev"></span></a>
   <button class="folder-chip" id="folderChip" title="Change folder (F)">
@@ -18,19 +19,24 @@
   <div class="spacer"></div>
   <div class="live-pill hud-only" id="livePill" title="Live index: the folder is re-checked every second"><i></i><span id="liveText">LIVE</span></div>
   <button class="health-chip" id="healthChip" title="Health report (H)">Health</button>
-  <button class="icon-btn" id="themeBtn" title="Switch look: HUD / calm light / calm dark (T)">◐</button>
+  <button class="ghost-btn hud-only" id="tourBtn" title="A one-minute tour of the page">Tour</button>
+  <button class="icon-btn" id="themeBtn" title="Switch look: void / plain light / plain dark (T)">◐</button>
   <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
 </header>
-<div class="ticker hud-only" aria-hidden="true"><div class="ticker-track" id="tickerTrack"></div></div>
 
 <div class="shell">
 <main class="main">
+  <section class="hero hud-only" id="hero" aria-hidden="true">
+    <div class="hole"><i class="lens"></i><i class="disk"></i><i class="band"></i><i class="ring"></i><i class="core"></i></div>
+    <h1 class="hero-title" data-app-tagline></h1>
+  </section>
   <section class="search-area">
     <form id="searchForm" class="search-form" role="search" autocomplete="off">
       <input id="q" class="search-input" type="search" placeholder="Search your notes, emails and documents…"
              aria-label="Search" spellcheck="false" autofocus>
       <button type="submit" class="search-btn">Search</button>
     </form>
+    <div class="vitals hud-only" id="vitals" aria-label="Folder at a glance"></div>
     <div class="controls" id="controls">
       <div class="facets" id="facets"></div>
       <div class="spacer"></div>
@@ -68,7 +74,7 @@
   <section id="results" class="results" aria-label="Results"></section>
 
   <section id="welcome" class="welcome" hidden>
-    <h1 class="welcome-title" data-app-tagline></h1>
+    <h1 class="welcome-title calm-only" data-app-tagline></h1>
     <p class="welcome-sub">Type a word or phrase. Results are ranked by how much each file talks about it, with a preview of the best matching passage.</p>
     <div class="try"><span>Try:</span> <span id="tryChips"></span></div>
     <div class="syntax">
@@ -109,12 +115,21 @@
 </aside>
 </div>
 
-<footer class="keybar" aria-hidden="true">
-  <span><kbd>/</kbd>Search</span><span><kbd>↵</kbd><kbd>Esc</kbd>Leave box</span><span><kbd>J</kbd><kbd>K</kbd>Move</span><span><kbd>↵</kbd>Open</span><span><kbd>W</kbd>Why this rank</span>
-  <span><kbd>H</kbd>Health</span><span><kbd>F</kbd>Folder</span><span><kbd>T</kbd>Calm look</span><span><kbd>?</kbd>Help</span>
-  <span class="clock" id="clock"></span>
+<footer class="keybar hud-only" aria-hidden="true">
+  <span><kbd>/</kbd>search</span><span><kbd>J</kbd><kbd>K</kbd>move</span><span><kbd>↵</kbd>open</span><span><kbd>W</kbd>why</span><span><kbd>R</kbd>related</span>
+  <span><kbd>H</kbd>health</span><span><kbd>F</kbd>folder</span><span><kbd>?</kbd>help</span>
 </footer>
-<div class="boot" id="boot" hidden><pre id="bootLog"></pre></div>
+
+<!-- First-run tour (tour.js) -->
+<dialog id="tourDlg" class="dlg tour" aria-label="Tour">
+  <div id="tourStage" class="t-stage"></div>
+  <div class="t-foot">
+    <button class="btn ghost" id="tourSkip">Skip</button>
+    <div class="t-dots" id="tourDots"></div>
+    <button class="btn ghost" id="tourBack">Back</button>
+    <button class="btn primary" id="tourNext">Next</button>
+  </div>
+</dialog>
 
 <div id="toast" class="toast" role="status" hidden></div>
 
@@ -170,16 +185,19 @@
     <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>Next / previous result</td></tr>
     <tr><td><kbd>Enter</kbd></td><td>Open the selected file</td></tr>
     <tr><td><kbd>W</kbd></td><td>Why this rank? (selected result)</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Related files (selected result)</td></tr>
     <tr><td><kbd>N</kbd> <kbd>Shift N</kbd></td><td>Next / previous match in the viewer</td></tr>
     <tr><td><kbd>H</kbd></td><td>Health report</td></tr>
     <tr><td><kbd>F</kbd></td><td>Change folder</td></tr>
     <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd> in the box</td><td>Search / leave the box (shortcuts then work)</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Close a window</td></tr>
-    <tr><td><kbd>T</kbd></td><td>Switch look: HUD, calm light, calm dark</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Switch look: void, plain light, plain dark</td></tr>
     <tr><td><kbd>?</kbd></td><td>This help</td></tr>
   </table>
+  <p class="help-foot"><button class="linkish" id="helpTour">Take the one-minute tour again</button></p>
 </dialog>
 
 <script src="/app.js"></script>
+<script src="/tour.js"></script>
 </body>
 </html>

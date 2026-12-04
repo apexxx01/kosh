@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import base64
 import re
+import threading
+import time
 import zlib
 from typing import Dict, List, Optional, Tuple
 
@@ -27,8 +29,23 @@ from .text import first_line
 MAX_INFLATE = 64 * 1024 * 1024     # total decompressed bytes per PDF (zip-bomb guard)
 MAX_DEPTH = 32                     # page tree / form nesting guard
 
-_OBJ_RE = re.compile(rb"(\d+)\s+(\d+)\s+obj\b")
-_REF_RE = re.compile(rb"(\d+)\s+(\d+)\s+R\b")
+_OBJ_RE = re.compile(rb"(?<!\d)(\d{1,10})\s+(\d{1,5})\s+obj\b")    # anchored + capped: linear on digit runs
+_REF_RE = re.compile(rb"(?<!\d)(\d{1,10})\s+(\d{1,5})\s+R\b")
+
+# A work budget per PDF: a crafted file (huge fan-out, giant maps) stops after BUDGET_S seconds and
+# becomes a Health Report row; the rest of the folder is indexed normally.
+BUDGET_S = 3.0
+_BUDGET = threading.local()
+
+
+class _TooComplex(Exception):
+    pass
+
+
+def _tick() -> None:
+    dl = getattr(_BUDGET, "deadline", None)
+    if dl is not None and time.monotonic() > dl:
+        raise _TooComplex()
 _WS = b" \t\r\n\f\x00"
 _DELIM = b"()<>[]{}/%"
 
@@ -49,10 +66,10 @@ class _Op(str):
 class _Lexer:
     MAX_NEST = 48   # arrays/dicts deeper than this are flattened, so hostile nesting can't recurse
 
-    def __init__(self, data: bytes, pos: int = 0) -> None:
+    def __init__(self, data: bytes, pos: int = 0, end: Optional[int] = None) -> None:
         self.d = data
         self.i = pos
-        self.n = len(data)
+        self.n = len(data) if end is None else min(end, len(data))   # never lex past the next object
         self.depth = 0
 
     def skip_ws(self) -> None:
@@ -236,9 +253,12 @@ class _Doc:
     # ---- objects
     def _scan(self) -> None:
         d = self.data
-        for m in _OBJ_RE.finditer(d):
+        found = list(_OBJ_RE.finditer(d))
+        for idx, m in enumerate(found):
+            _tick()
             num = int(m.group(1))
-            lx = _Lexer(d, m.end())
+            # stop at the next "N 0 obj": an unterminated << or [ can't re-read the rest of the file
+            lx = _Lexer(d, m.end(), found[idx + 1].start() if idx + 1 < len(found) else None)
             try:
                 val = lx.token()
             except (IndexError, ValueError, RecursionError):
@@ -255,6 +275,7 @@ class _Doc:
                 e = s + length if _is_int(length) and 0 <= length <= len(d) - s \
                     and d[s + length:s + length + 20].lstrip().startswith(b"endstream") else d.find(b"endstream", s)
                 stream = d[s:e if e >= 0 else len(d)]
+                lx.n = len(d)
             self.objs[num] = (val, stream)    # later definitions (incremental updates) win
         for m in re.finditer(rb"trailer\s*<<", d):
             t = _Lexer(d, m.end()).dict_body()
@@ -360,6 +381,7 @@ class _Doc:
             kids = self.get(node_d.get("Kids"))
             if isinstance(kids, list):
                 for k in kids:
+                    _tick()
                     walk(k, res, depth + 1, seen)
             elif node_d.get("Type") == "Page" or "Contents" in node_d:
                 out.append((node_d, res or {}))
@@ -430,6 +452,7 @@ class _Font:
                 w = doc.get(cid.get("W"))
                 i = 0
                 while isinstance(w, list) and i < len(w) and len(self.widths) < 70000:
+                    _tick()
                     first = doc.get(w[i])
                     nxt = doc.get(w[i + 1]) if i + 1 < len(w) else None
                     if _is_int(first) and isinstance(nxt, list):          # c [w1 w2 ...]
@@ -478,12 +501,15 @@ class _Font:
             if lo and len(lo[0]) >= 4:
                 self.two_byte = True
         for block in re.findall(rb"beginbfchar(.*?)endbfchar", data, re.S):
-            for src, dst in re.findall(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>", block):
+            for n_, (src, dst) in enumerate(re.findall(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>", block)):
+                if not n_ & 1023:
+                    _tick()
                 self.map[int(src, 16)] = u(dst)
                 if len(src) >= 4:
                     self.two_byte = True
         for block in re.findall(rb"beginbfrange(.*?)endbfrange", data, re.S):
             for m in re.finditer(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<([0-9A-Fa-f]*)>|\[(.*?)\])", block, re.S):
+                _tick()
                 a, b = int(m.group(1), 16), int(m.group(2), 16)
                 if len(m.group(1)) >= 4:
                     self.two_byte = True
@@ -532,7 +558,8 @@ def _glyph(name: str) -> str:
         return name
     m = re.fullmatch(r"uni([0-9A-Fa-f]{4})", name)
     if m:
-        return chr(int(m.group(1), 16))
+        cp = int(m.group(1), 16)
+        return "" if 0xD800 <= cp <= 0xDFFF else chr(cp)    # a lone surrogate is not a character
     digits = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
               "seven": "7", "eight": "8", "nine": "9"}
     return digits.get(name, "")
@@ -540,6 +567,7 @@ def _glyph(name: str) -> str:
 
 # ----------------------------------------------------------------------------- content streams
 def _run(doc: _Doc, content: bytes, resources: dict, out: List[str], depth: int = 0) -> None:
+    _tick()   # every page and every nested form counts against the budget
     fonts_d = doc.get(resources.get("Font")) if isinstance(resources, dict) else None
     xobj_d = doc.get(resources.get("XObject")) if isinstance(resources, dict) else None
     cache: Dict[str, _Font] = {}
@@ -587,8 +615,12 @@ def _run(doc: _Doc, content: bytes, resources: dict, out: List[str], depth: int 
             if pen_x is not None:
                 pen_x += (font.advance(s) if font else len(s) * 0.5) * size * scale
 
+    ops = 0
     try:
         while True:
+            ops += 1
+            if not ops & 255:
+                _tick()
             t = lx.token()
             if t is None:
                 break
@@ -653,6 +685,17 @@ def pdf_text(data: bytes) -> List[str]:
     """One string per page. Raises Skip for encrypted or unreadable files."""
     if not data.lstrip()[:5] == b"%PDF-":
         raise Skip(SKIPPED, "corrupt", "named .pdf, but the content is not a PDF")
+    _BUDGET.deadline = time.monotonic() + BUDGET_S
+    try:
+        return _pdf_text(data)
+    except _TooComplex:
+        raise Skip(SKIPPED, "corrupt", f"too complex for the built-in reader (stopped after {BUDGET_S:.0f} s); "
+                                       "the other files are unaffected")
+    finally:
+        _BUDGET.deadline = None
+
+
+def _pdf_text(data: bytes) -> List[str]:
     doc = _Doc(data)
     if doc.trailer.get("Encrypt") is not None:
         raise Skip(SKIPPED, "encrypted", "password-protected or encrypted PDF")
