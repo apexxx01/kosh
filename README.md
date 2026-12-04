@@ -51,6 +51,9 @@ Query syntax: `"exact phrase"`, `-exclude`, `invoice OR bill`, `recur*`, `type:e
 - **Ranking**: BM25 (the same family of formula as Elasticsearch and Lucene). Rare words count more, repeats count less and less, long files don't win just by being long. Words in the file name or title get extra weight; files containing all your words, close together or as an exact phrase, get a bonus. Every result has a "Why this rank?" receipt showing the arithmetic.
 - **Measured relevance**: `PYTHONPATH=src python3 -m kosh.relevance` runs a hand-judged set of queries over the demo folder and reports how often the expected file comes first. It's our own test set, used as a regression guard; the number is in `receipts.json`.
 - **Previews**: the densest window of your words, trimmed to whole words, with line numbers.
+- **Related files** (press `R` on a result): takes the file's 16 most distinctive words (by the same BM25 weight), runs them as a weighted query over every other file, and keeps files that share at least two of them. Each result says which words it shares. Deterministic, no AI, about a millisecond on the demo folder.
+- **Folder X-ray** (the home screen): the words that best split the folder into topics (in several files but not most, and repeated inside the files that use them), each one click from a search, plus the newest files.
+- **First-run tour**: six short slides on first open, built from the open folder's own data (a real search, its real receipt, real related files, real health counts). The **Tour** button brings it back.
 - **Plug-ins**: sources, file extractors, rankers and index stores are looked up by name in registries. Add one without touching the engine:
 
   ```bash
