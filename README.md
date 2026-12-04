@@ -63,7 +63,7 @@ Query syntax: `"exact phrase"`, `-exclude`, `invoice OR bill`, `recur*`, `type:e
 
   A plug-in is a normal Python file, so it runs with your permissions; it is only loaded when you name it.
 - **PDF**: built in, standard library only (`src/kosh/ext_pdf.py`): compressed streams and object streams, page order, embedded-font Unicode maps, tables. Tested on PDFs from Chrome's Save as PDF and macOS Print to PDF. Password-protected and scanned (image-only) PDFs are listed in the Health Report with the reason, never silently ignored; reading scans needs OCR, which is on the roadmap. If the optional `pypdf` package is installed (`pip install ".[pdf]"`), it is used as a second opinion when the built-in reader finds no text.
-- **Scale**: `kosh bench` generates synthetic notes and measures indexing, search latency and memory; results go to `receipts.json`. The index is held in memory (peak memory while indexing 50,000 short notes was about 1.1 GB), so a disk-backed store is the next step for bigger folders.
+- **Scale**: `kosh bench` generates synthetic notes and measures indexing, search latency and memory; results go to `receipts.json`. The index is held in memory (peak memory while indexing 50,000 short notes was about 1.2 GB), so a disk-backed store is the next step for bigger folders.
 
 ## Tests
 
