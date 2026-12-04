@@ -10,7 +10,7 @@ const Land = (() => {
   /* ---------------- the moon: ordered-dither shading on a pixel grid ---------------- */
   function moon() {
     const hero = $("#hero"); if (!hero || $("#moon")) return;
-    const W = 200, H = 136, cx = 104, cy = 66, R = 50;
+    const W = 200, H = 136, cx = 100, cy = 68, R = 60;
     const cv = document.createElement("canvas"); cv.id = "moon"; cv.className = "moon hud-only"; cv.width = W; cv.height = H; cv.setAttribute("aria-hidden", "true");
     hero.appendChild(cv);
     const ctx = cv.getContext("2d"); const img = ctx.createImageData(W, H); const px = img.data;
@@ -50,7 +50,7 @@ const Land = (() => {
         } else { px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; px[i + 3] = 255; }   // the dark side hides the stars behind it
       }
       // a satellite on a tilted orbit; it passes behind the disc
-      const a = t * 0.9, ox = cx + Math.cos(a) * 88, oy = cy + Math.sin(a) * 15 + Math.cos(a) * 9, front = Math.sin(a) > 0;
+      const a = t * 0.9, ox = cx + Math.cos(a) * 92, oy = cy + Math.sin(a) * 15 + Math.cos(a) * 9, front = Math.sin(a) > 0;
       const behind = !front && ((ox - cx) ** 2 + (oy - cy) ** 2) < (R + 3) ** 2;
       if (!behind) {
         const sprite = ["##.#.##", "#######", "##.#.##"];

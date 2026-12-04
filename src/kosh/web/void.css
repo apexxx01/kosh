@@ -794,3 +794,14 @@ html[data-motion="off"] [data-skin="void"] .tk-run, html[data-motion="off"] .tk-
 [data-skin="void"] .ticker { margin-top: 6vh; }
 html[data-motion="off"] .comet { animation: none; }
 @media (prefers-reduced-motion: reduce) { .comet { display: none !important; } }
+/* the moon rises behind the headline: big, centred, dimmed so the words stay on top */
+[data-skin="void"] .moon, [data-skin="void"] .moon:hover { top: -2vh; left: 50%; right: auto; width: min(1180px, 98vw); height: auto; aspect-ratio: 200 / 136; transform: translateX(-50%);
+  filter: drop-shadow(0 0 80px rgba(var(--acc), .3)); animation: moonIn 2.4s .2s var(--ease) forwards; }
+@keyframes moonIn { from { opacity: 0; transform: translateX(-50%) translateY(40px) scale(.96); } to { opacity: .5; transform: translateX(-50%); } }
+[data-skin="void"] .hero-title, [data-skin="void"] .hero-sub, [data-skin="void"] .hero-kicker { position: relative; z-index: 1; }
+[data-skin="void"] .hero-title { filter: drop-shadow(0 6px 40px rgba(0, 0, 0, .95)); }
+[data-skin="void"] .hero-sub { text-shadow: 0 2px 20px #000, 0 0 40px #000; color: #c4c7d4; }
+@media (max-width: 1200px) { [data-skin="void"] .moon { width: 98vw; height: auto; right: auto; top: 0; opacity: .45; animation: none; } }
+@media (max-width: 760px) { [data-skin="void"] .moon { display: block; } }
+[data-skin="void"] .moon, [data-skin="void"] .moon:hover { top: -7vh; width: min(980px, 96vw); }
+@keyframes moonIn { from { opacity: 0; transform: translateX(-50%) translateY(40px) scale(.96); } to { opacity: .42; transform: translateX(-50%); } }
