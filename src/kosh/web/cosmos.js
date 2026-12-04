@@ -75,7 +75,7 @@ const Cosmos = (() => {
       ctx.clearRect(0, 0, W, H);
       const searching = document.body.classList.contains("searching");
       const t = performance.now() / 1000;
-      const fade = searching ? 0.55 : Math.max(0.12, 1 - scrollY / (innerHeight * 0.75));
+      const fade = searching ? 0.18 : Math.max(0.12, 1 - scrollY / (innerHeight * 0.75));
       // dust
       for (const s of dust) {
         const pz = s.z;
@@ -514,7 +514,13 @@ const Cosmos = (() => {
           .map(([w, df]) => ({ kind: "word", text: w, df, frac: df / maxDf, full: v.slice(0, v.length - m[1].length) + w }));
       }
       if (!list.length || document.activeElement !== q) { hide(); return; }
-      box.appendChild(el("div", "sg-h", list[0].kind === "recent" ? "Recent searches" : "Words in this folder"));
+      const hd = el("div", "sg-h", list[0].kind === "recent" ? "Recent searches" : "Words in this folder");
+      if (list[0].kind === "recent") {
+        const clr = el("button", "sg-clear", "Clear"); clr.type = "button";
+        clr.onmousedown = (e) => { e.preventDefault(); try { localStorage.removeItem("kosh-recent"); } catch (err) { /* private mode */ } hide(); };
+        hd.appendChild(clr);
+      }
+      box.appendChild(hd);
       list.forEach((it, i) => {
         const b = el("button", "sg-row"); b.type = "button"; b.setAttribute("role", "option");
         b.appendChild(el("span", "sg-ic", it.kind === "recent" ? "↺" : "✦"));
@@ -537,7 +543,8 @@ const Cosmos = (() => {
       else { q.focus(); scheduleSearch(); setTimeout(render, 0); }
     }
     q.addEventListener("input", render);
-    q.addEventListener("focus", render);
+    // the empty-box list (recent searches) opens when you click into the box, not on page load
+    q.addEventListener("mousedown", () => setTimeout(render, 0));
     q.addEventListener("blur", () => setTimeout(hide, 120));
     q.addEventListener("keydown", (e) => {
       if (!open || !rows.length) return;
@@ -546,7 +553,7 @@ const Cosmos = (() => {
       else if ((e.key === "Enter" || e.key === "Tab") && sel >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pick(sel); }
       else if (e.key === "Escape") { hide(); }
     }, true);
-    $("#searchForm").addEventListener("submit", hide);
+    $("#searchForm").addEventListener("submit", () => { if (q.value.trim().length >= 3) remember(q.value.trim()); hide(); });
     return { remember, hide };
   })();
 
@@ -571,7 +578,6 @@ const Cosmos = (() => {
   }
   function clock() { const d = new Date(); $("#sbClock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) + " " + (Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Calcutta" || Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata" ? "IST" : ""); }
   function searched(res) {
-    if (res.total) Suggest.remember(res.corrected ? res.corrected.to : res.query);
     $("#sbLast").textContent = `last search ${res.took_ms} ms · ${nf(res.total)} hit${res.total === 1 ? "" : "s"}`;
   }
   function onScroll() {
@@ -580,6 +586,7 @@ const Cosmos = (() => {
     let cur = null;
     for (const id of ["obs", "bench", "pipe", "proof"]) { const n = document.getElementById(id); if (n && n.getBoundingClientRect().top < innerHeight * 0.4) cur = id; }
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + cur));
+    const cue = $("#scrollCue"); if (cue) cue.classList.toggle("gone", scrollY > 80);
     if (!motion) Sky.redraw();
   }
 
@@ -591,6 +598,7 @@ const Cosmos = (() => {
     $("#sbKeys").onclick = () => $("#helpDlg").showModal();
     $("#cmdBtn").onclick = () => Cmd.open();
     document.querySelectorAll("[data-nav]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); jump(a.getAttribute("href")); }));
+    $("#scrollCue").addEventListener("click", (e) => { e.preventDefault(); jump("#obs"); });
     document.addEventListener("keydown", (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (!isNight()) { /* works in every look */ } Cmd.open(); }
     }, true);
@@ -598,6 +606,13 @@ const Cosmos = (() => {
     $("#searchForm").addEventListener("submit", () => Sky.boost());
     Sky.setQuery($("#q").value);
     addEventListener("scroll", onScroll, { passive: true });
+    // pointer light: panels and results get a soft glow where the pointer is
+    document.addEventListener("pointermove", (e) => {
+      const t = e.target.closest && e.target.closest(".panel, .result, .answer, .b-stat, .b-file, .b-group");
+      if (!t) return;
+      const r = t.getBoundingClientRect();
+      t.style.setProperty("--mx", (e.clientX - r.left) + "px"); t.style.setProperty("--my", (e.clientY - r.top) + "px");
+    }, { passive: true });
     new MutationObserver(() => { if (!document.body.classList.contains("searching")) renderObservatory(); $("#sky").style.opacity = document.body.classList.contains("searching") ? ".4" : "1"; })
       .observe(document.body, { attributes: true, attributeFilter: ["class"] });
     new MutationObserver(() => { if (isNight()) { Sky.start(); renderObservatory(); } }).observe(html, { attributes: true, attributeFilter: ["data-skin"] });

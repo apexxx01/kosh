@@ -51,6 +51,9 @@ const Bench = (() => {
     src.appendChild(el("b", "", t.title)); src.appendChild(el("span", "", `${t.path} · line ${t.line}`));
     src.onclick = () => openDoc(t.id);
     foot.appendChild(src);
+    const cp = el("button", "ans-copy", "Copy with source"); cp.type = "button";
+    cp.onclick = async () => { try { await navigator.clipboard.writeText(`${t.text}\n(${t.path}, line ${t.line})`); cp.textContent = "Copied"; setTimeout(() => (cp.textContent = "Copy with source"), 1400); } catch (e) { toast("Couldn't copy: the browser blocked the clipboard."); } };
+    foot.appendChild(cp);
     const why = el("span", "ans-why", (a.type ? `looked for a ${a.type} · ` : "") + "matched " + t.matched.join(", "));
     foot.appendChild(why);
     card.appendChild(foot);
@@ -87,8 +90,8 @@ const Bench = (() => {
     body.textContent = "";
     const top = el("div", "b-summary");
     const big = (n, l, cls) => { const d = el("div", "b-stat " + (cls || "")); d.appendChild(el("b", "", nf(n))); d.appendChild(el("span", "", l)); return d; };
-    top.appendChild(big(p.files_flagged, `of ${nf(p.files_scanned)} files hold personal data or secrets`, p.files_flagged ? "warn" : ""));
-    top.appendChild(big(p.high, "files with high-risk items (ID numbers, cards, passwords)", p.high ? "bad" : ""));
+    top.appendChild(big(p.files_flagged, `of ${nf(p.files_scanned)} documents hold personal data or secrets`, p.files_flagged ? "warn" : ""));
+    top.appendChild(big(p.high, "documents with high-risk items (ID numbers, cards, passwords)", p.high ? "bad" : ""));
     top.appendChild(big(p.took_ms, "ms to scan the whole folder"));
     body.appendChild(top);
     const det = el("div", "b-detectors");
@@ -261,7 +264,7 @@ const Bench = (() => {
     const [p, v, d] = await Promise.all([data("privacy").catch(() => null), data("versions").catch(() => null), data("dates").catch(() => null)]);
     const pv = tile("t-priv", "Privacy scan", "before you share or upload this folder", () => open("privacy"));
     if (p) {
-      const s = el("div", "b-tile-big"); s.appendChild(el("b", p.files_flagged ? "warn" : "", nf(p.files_flagged))); s.appendChild(el("span", "", `files hold personal data or secrets · ${nf(p.high)} high-risk`)); pv.appendChild(s);
+      const s = el("div", "b-tile-big"); s.appendChild(el("b", p.files_flagged ? "warn" : "", nf(p.files_flagged))); s.appendChild(el("span", "", `documents hold personal data or secrets · ${nf(p.high)} high-risk`)); pv.appendChild(s);
       const mini = el("div", "b-mini");
       for (const x of p.detectors.filter((x) => x.count)) { const r = el("span", "sev-" + SEV[x.severity]); r.appendChild(el("i", "", "")); r.appendChild(document.createTextNode(`${x.label} ${x.count}`)); mini.appendChild(r); }
       if (!mini.children.length) mini.appendChild(el("span", "", "nothing sensitive found"));
