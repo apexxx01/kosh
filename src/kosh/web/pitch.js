@@ -28,7 +28,10 @@ const D = { meta: null, receipts: null, stats: null, slide: 0 };
 
 /* ---------- slides ---------- */
 function sTitle() {
-  const s = el("section", "slide");
+  const s = el("section", "slide title-slide");
+  const hole = el("div", "hole hud-only");
+  for (const c of ["lens", "disk", "band", "ring", "core"]) hole.appendChild(el("i", c));
+  s.appendChild(hole);
   const logo = el("img", "logo"); logo.src = "/logo.svg"; logo.alt = "";
   add(s, logo, el("h1", null, D.meta.name), el("p", "lead", D.meta.tagline));
   if (D.receipts) add(s, el("p", "src", `Everything on these slides is measured live on this laptop (${D.receipts.machine.cpu}), commit ${D.receipts.commit}.`));
@@ -115,6 +118,34 @@ function sChaos() {
     tiles.appendChild(t);
   }
   add(s, tiles, el("p", "src", `Measured by kosh bench: ${c.entries}/${c.expected_entries} files got the outcome we expected, in ${c.seconds} s. Try it yourself: Chaos folder button in the app.`));
+  return s;
+}
+
+function sBeyond() {
+  const s = el("section", "slide dense");
+  add(s, el("div", "kicker", "Beyond search"), el("h2", null, "It also finds what you didn't think to search for."));
+  const g = el("div", "grid2");
+  const left = add(el("div"), el("h3", null, "Related files (press R)"));
+  const rel = D.related;
+  if (rel && rel.results.length) {
+    left.appendChild(el("p", "lead", `Live: files related to “${rel.source.title}”, from its most distinctive words, in ${rel.took_ms} ms.`));
+    const ul = el("ul");
+    for (const x of rel.results.slice(0, 3)) ul.appendChild(el("li", null, `${x.title} · shares ${x.shared.slice(0, 3).join(", ")}`));
+    left.appendChild(ul);
+  } else left.appendChild(el("p", "lead", "The follow-up email, the receipt, the older draft: one key away."));
+  const right = add(el("div"), el("h3", null, "Folder X-ray"));
+  const ov = D.overview;
+  if (ov && ov.topics.length) {
+    right.appendChild(el("p", "lead", "Live: what this folder is about, before typing anything (words that set files apart)."));
+    const chips = el("div", "chips");
+    for (const t of ov.topics.slice(0, 12)) chips.appendChild(el("span", "chip live", t.term));
+    right.appendChild(chips);
+  }
+  right.appendChild(add(el("ul"),
+    el("li", null, "A one-minute tour on first open, built from the folder's own data."),
+    el("li", null, "No AI and no upload: the same arithmetic as search, so it explains itself.")));
+  add(g, left, right);
+  s.appendChild(g);
   return s;
 }
 
@@ -242,7 +273,7 @@ function sAsk() {
   return s;
 }
 
-const BUILDERS = [sTitle, sProblem, sLive, sChaos, sHow, sScale, sGrow, sWho, sCompete, sAsk];
+const BUILDERS = [sTitle, sProblem, sLive, sChaos, sBeyond, sHow, sScale, sGrow, sWho, sCompete, sAsk];
 
 /* ---------- deck mechanics ---------- */
 function show(i) {
@@ -264,6 +295,11 @@ async function boot() {
   try { D.meta = await getJSON("/api/meta"); } catch (e) { D.meta = { name: "", tagline: "", plugins: {} }; }
   try { D.receipts = await getJSON("/api/receipts"); } catch (e) { D.receipts = null; }
   try { D.stats = await getJSON("/api/stats"); } catch (e) { D.stats = null; }
+  try { D.overview = await getJSON("/api/overview"); } catch (e) { D.overview = null; }
+  try {
+    const top = (await getJSON("/api/search?q=" + encodeURIComponent("hostel fee") + "&limit=1")).results[0];
+    D.related = top ? await getJSON("/api/related?id=" + top.id + "&limit=3") : null;
+  } catch (e) { D.related = null; }
   document.title = D.meta.name + " · pitch";
   if ($("#dbBrand") && D.meta.name) { $("#dbBrand").textContent = D.meta.name.toUpperCase(); $("#dbBrand").appendChild(el("sup", null, "®")); }
   if ($("#dbCommit") && D.receipts) $("#dbCommit").textContent = `RECEIPTS @ ${D.receipts.commit}`;
