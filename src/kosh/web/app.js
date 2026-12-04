@@ -121,7 +121,7 @@ async function boot() {
   HUD.init();
   await pollStatus(true);
   setInterval(pollStatus, 1500);
-  $("#q").focus();
+  if (!S.q) $("#q").focus();   // a shared ?q= link lands ready for J/K/W/R, not typing
   Tour.bind();
   Tour.maybeFirstRun();
 }
@@ -232,6 +232,7 @@ async function runSearch(pushUrl) {
   if (id !== S.reqId) return; // a newer keystroke won
   renderResults(res);
   HUD.query(res);
+  if (typeof Cosmos !== "undefined") Cosmos.searched(res);
 }
 function updateExportLinks() {
   const qs = new URLSearchParams({ q: S.q, sort: S.sort });
@@ -760,7 +761,7 @@ function cycleLook() {
   } catch (e) { /* private mode */ }
   root.dataset.skin = next === "void" ? "void" : "calm";
   root.dataset.theme = next === "void" ? "dark" : next;
-  toast(next === "void" ? "Void look" : "Plain look (" + next + ")");
+  toast(next === "void" ? "Night sky" : "Plain look (" + next + ")");
   HUD.redraw();
 }
 function copyText(t, msg) {

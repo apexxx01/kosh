@@ -8,16 +8,23 @@
 <script src="/skin.js"></script>
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/void.css">
+<meta name="theme-color" content="#000000">
 </head>
 <body>
-<div class="cosmos" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div><div class="nebula"></div></div>
+<canvas id="sky" class="sky hud-only" aria-hidden="true"></canvas>
+<div class="grain hud-only" aria-hidden="true"></div>
+<div class="scrollbar-line hud-only" aria-hidden="true"><i id="scrollLine"></i></div>
 <header class="topbar">
   <a class="brand" href="/" aria-label="Home"><img src="/logo.svg" alt="" class="brand-mark"><span class="brand-name" data-app-name></span><span class="rev hud-only" id="rev"></span></a>
   <button class="folder-chip" id="folderChip" title="Change folder (F)">
     <span class="folder-icon" aria-hidden="true">📁</span><span id="folderName">…</span>
   </button>
+  <nav class="nav hud-only" aria-label="Sections">
+    <a href="#obs" data-nav>Constellations</a><a href="#pipe" data-nav>How it works</a><a href="#proof" data-nav>Proof</a>
+  </nav>
   <div class="spacer"></div>
   <div class="live-pill hud-only" id="livePill" title="Live index: the folder is re-checked every second"><i></i><span id="liveText">LIVE</span></div>
+  <button class="cmd-btn hud-only" id="cmdBtn" title="Command palette (⌘K)"><kbd>⌘K</kbd><span>Command</span></button>
   <button class="health-chip" id="healthChip" title="Health report (H)">Health</button>
   <button class="ghost-btn hud-only" id="tourBtn" title="A one-minute tour of the page">Tour</button>
   <button class="icon-btn" id="themeBtn" title="Switch look: void / plain light / plain dark (T)">◐</button>
@@ -26,9 +33,10 @@
 
 <div class="shell">
 <main class="main">
-  <section class="hero hud-only" id="hero" aria-hidden="true">
-    <div class="hole"><i class="lens"></i><i class="disk"></i><i class="band"></i><i class="ring"></i><i class="core"></i></div>
-    <h1 class="hero-title" data-app-tagline></h1>
+  <section class="hero hud-only" id="hero">
+    <p class="hero-kicker">Every star behind this text is a word from your folder</p>
+    <h1 class="hero-title" id="heroTitle"><span class="ln"><span>Google for</span></span><span class="ln"><span><em>your own</em> files.</span></span></h1>
+    <p class="hero-sub" id="heroSub">Private, offline, and it shows its work. Type below and watch the matching words light up.</p>
   </section>
   <section class="search-area">
     <form id="searchForm" class="search-form" role="search" autocomplete="off">
@@ -37,6 +45,7 @@
       <button type="submit" class="search-btn">Search</button>
     </form>
     <div class="vitals hud-only" id="vitals" aria-label="Folder at a glance"></div>
+    <div class="strip hud-only" id="strip" aria-label="This index, measured now"></div>
     <div class="controls" id="controls">
       <div class="facets" id="facets"></div>
       <div class="spacer"></div>
@@ -75,7 +84,33 @@
 
   <section id="welcome" class="welcome" hidden>
     <h1 class="welcome-title calm-only" data-app-tagline></h1>
-    <div class="xray hud-only" id="xray" aria-label="What this folder is about"></div>
+    <div class="obs hud-only" id="observatory">
+      <section class="o-sec" id="obs" data-reveal>
+        <header class="o-head"><span class="o-n">01</span><h2>What this folder is about</h2>
+          <p>The words that set files apart, drawn as a sky. Lines join topics that appear in the same files; thicker means more shared. Click a star to search it.</p></header>
+        <div class="o-grid constel o-body">
+          <figure class="panel constel-fig"><svg id="constel" role="img" aria-label="Topic constellation"></svg><figcaption id="constelCap"></figcaption></figure>
+          <div class="panel side">
+            <div class="p-h"><b>Latest arrivals</b><span>newest first · click to open</span></div><div id="latest"></div>
+            <div class="p-h mt"><b>What's in here</b><span>documents by type</span></div><div id="kindMix"></div>
+          </div>
+        </div>
+      </section>
+      <section class="o-sec" id="pipe" data-reveal>
+        <header class="o-head"><span class="o-n">02</span><h2>What happens when you press Enter</h2>
+          <p>Six steps, all on this laptop. The numbers are this folder's, read from the running engine.</p></header>
+        <ol class="pipeline o-body" id="pipeline"></ol>
+      </section>
+      <section class="o-sec" id="proof" data-reveal>
+        <header class="o-head"><span class="o-n">03</span><h2>Measured, not promised</h2>
+          <p id="proofLede">Every figure below is read from receipts.json, written by the benchmark on this machine.</p></header>
+        <div class="proof-grid o-body" id="proofGrid"></div>
+      </section>
+      <section class="o-sec" id="ask" data-reveal>
+        <header class="o-head"><span class="o-n">04</span><h2>Ways to ask</h2><p>Start anywhere. Every chip runs a real search.</p></header>
+      </section>
+    </div>
+    <div class="xray" id="xray" hidden></div>
     <p class="welcome-sub">Type a word or phrase. Results are ranked by how much each file talks about it, with a preview of the best matching passage.</p>
     <div class="try"><span>Try:</span> <span id="tryChips"></span></div>
     <div class="syntax">
@@ -116,10 +151,24 @@
 </aside>
 </div>
 
-<footer class="keybar hud-only" aria-hidden="true">
-  <span><kbd>/</kbd>search</span><span><kbd>J</kbd><kbd>K</kbd>move</span><span><kbd>↵</kbd>open</span><span><kbd>W</kbd>why</span><span><kbd>R</kbd>related</span>
-  <span><kbd>H</kbd>health</span><span><kbd>F</kbd>folder</span><span><kbd>?</kbd>help</span>
+<footer class="statusbar hud-only">
+  <span class="sb-cell sb-live" id="sbLive">● connecting</span>
+  <span class="sb-cell" id="sbDocs"></span>
+  <span class="sb-cell" id="sbLast">no search yet</span>
+  <span class="sb-keys"><span><kbd>/</kbd>search</span><span><kbd>J</kbd><kbd>K</kbd>move</span><span><kbd>W</kbd>why</span><span><kbd>R</kbd>related</span><span><kbd>H</kbd>health</span><span><kbd>⌘K</kbd>command</span></span>
+  <span class="sb-fill"></span>
+  <button class="sb-cell sb-btn" id="sbMotion" title="Pause or resume the moving sky">Motion on</button>
+  <button class="sb-cell sb-btn" id="sbLook" title="Switch to the plain look (T)">Look</button>
+  <button class="sb-cell sb-btn" id="sbKeys" title="All keyboard shortcuts">? Keys</button>
+  <span class="sb-cell sb-clock" id="sbClock"></span>
 </footer>
+
+<!-- Command palette (cosmos.js) -->
+<dialog id="cmdDlg" class="dlg cmdk" aria-label="Command palette">
+  <div class="ck-in"><span class="ck-icon" aria-hidden="true"></span><input id="cmdInput" placeholder="Type a command, a topic, or a file name…" spellcheck="false" autocomplete="off" aria-label="Command"><kbd>esc</kbd></div>
+  <div class="ck-list" id="cmdList" role="listbox"></div>
+  <div class="ck-foot"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>↵</kbd> run</span><span id="cmdCount"></span></div>
+</dialog>
 
 <!-- First-run tour (tour.js) -->
 <dialog id="tourDlg" class="dlg tour" aria-label="Tour">
@@ -192,7 +241,8 @@
     <tr><td><kbd>F</kbd></td><td>Change folder</td></tr>
     <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd> in the box</td><td>Search / leave the box (shortcuts then work)</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Close a window</td></tr>
-    <tr><td><kbd>T</kbd></td><td>Switch look: void, plain light, plain dark</td></tr>
+    <tr><td><kbd>⌘K</kbd></td><td>Command palette: every action, topic and file</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Switch look: night sky, plain light, plain dark</td></tr>
     <tr><td><kbd>?</kbd></td><td>This help</td></tr>
   </table>
   <p class="help-foot"><button class="linkish" id="helpTour">Take the one-minute tour again</button></p>
@@ -200,5 +250,6 @@
 
 <script src="/app.js"></script>
 <script src="/tour.js"></script>
+<script src="/cosmos.js"></script>
 </body>
 </html>

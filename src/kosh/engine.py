@@ -908,11 +908,31 @@ class Engine:
                 top = topics[0]["weight"] or 1
                 for t in topics:
                     t["weight"] = round(t["weight"] / top, 3)
+            # constellation lines: two topics are linked when they share files (Jaccard on doc sets)
+            sets = {t["term"]: set(st.postings[c[2]].keys()) for t, c in zip(topics, cands[:24])}
+            names = list(sets)
+            links = []
+            for i in range(len(names)):
+                for j in range(i + 1, len(names)):
+                    a_, b_ = sets[names[i]], sets[names[j]]
+                    inter = len(a_ & b_)
+                    if inter >= 2:
+                        links.append({"a": names[i], "b": names[j], "shared": inter, "jaccard": round(inter / len(a_ | b_), 3)})
+            links.sort(key=lambda x: -x["jaccard"])
+            links = links[:40]
+            # the sky: the folder's vocabulary, every word a star (df = brightness)
+            lex = []
+            for term, plist in st.postings.items():
+                df = len(plist)
+                if len(term) >= 3 and term.isalpha():
+                    lex.append((df, term))
+            lex.sort(key=lambda x: (-x[0], x[1]))
+            lexicon = [[self._label(next(iter(st.postings[t])), t), df] for df, t in lex[:1400]]
             metas = list(st.docs())
             recent = sorted(metas, key=lambda m: (-(m.get("date") or m.get("mtime") or 0), m["id"]))[:5]
             recent = [{"id": m["id"], "title": m["title"], "path": m["path"], "kind": m["kind"],
                        "date": m.get("date") or m.get("mtime")} for m in recent]
-        self._overview = {"topics": topics, "recent": recent,
+        self._overview = {"topics": topics, "links": links, "lexicon": lexicon, "recent": recent,
                           "took_ms": round((time.perf_counter() - t0) * 1000, 2)}
         self._overview_key = key
         return self._overview

@@ -38,6 +38,7 @@ STATIC = {
     "/void.css": ("void.css", "text/css; charset=utf-8"),
     "/tour.js": ("tour.js", "text/javascript; charset=utf-8"),
     "/skin.js": ("skin.js", "text/javascript; charset=utf-8"),
+    "/cosmos.js": ("cosmos.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/pitch.js": ("pitch.js", "application/javascript; charset=utf-8"),
     "/pitch.css": ("pitch.css", "text/css; charset=utf-8"),
