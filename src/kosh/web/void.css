@@ -782,7 +782,7 @@ html[data-motion="off"] .hero-kicker::before, html[data-motion="off"] .scroll-cu
 [data-skin="void"] .tk-it b { color: #fff; font-weight: 500; }
 [data-skin="void"] body.searching .ticker { display: none; }
 [data-skin="void"] .obs { margin-top: 13vh; }
-html[data-motion="off"] [data-skin="void"] .tk-run, html[data-motion="off"] .tk-run { animation: none; }
+html[data-motion="off"] .comet, html[data-motion="off"] .tk-run { animation: none; }
 @media (prefers-reduced-motion: reduce) { .tk-run { animation: none !important; } }
 [data-skin="void"] .moon { pointer-events: auto; cursor: pointer; transition: filter .4s var(--ease); }
 [data-skin="void"] .moon:hover { filter: drop-shadow(0 0 60px rgba(var(--acc), .5)); }
@@ -889,3 +889,20 @@ html[data-motion="off"] .comet { animation: none; }
 [data-skin="void"] .result:not(.sel):hover { background: none; }
 [data-skin="void"] .result:not(.sel):hover .r-title { color: #fff; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .25); text-underline-offset: 5px; }
 [data-skin="void"] .result { isolation: isolate; }
+
+/* ---------- motion that answers a search ---------- */
+/* rows settle in, best first */
+[data-skin="void"] #results .result { animation: rowIn .42s var(--ease) both; }
+[data-skin="void"] #results .result:nth-child(2) { animation-delay: .04s; } [data-skin="void"] #results .result:nth-child(3) { animation-delay: .08s; }
+[data-skin="void"] #results .result:nth-child(4) { animation-delay: .12s; } [data-skin="void"] #results .result:nth-child(n+5) { animation-delay: .16s; }
+@keyframes rowIn { from { opacity: 0; transform: translateY(8px); } }
+/* each hit is swept in with a highlighter */
+[data-skin="void"] .snip mark { background: linear-gradient(var(--mark-bg), var(--mark-bg)) no-repeat 0 0 / 0% 100%; animation: sweep .5s .25s cubic-bezier(.6, 0, .2, 1) forwards; }
+[data-skin="void"] .snip + .snip mark { animation-delay: .38s; } [data-skin="void"] .snip + .snip + .snip mark { animation-delay: .5s; }
+@keyframes sweep { to { background-size: 100% 100%; } }
+/* the rail draws itself when a result is picked */
+[data-skin="void"] .result.sel::before { transform-origin: top; animation: rail .45s var(--ease) both; }
+@keyframes rail { from { transform: scaleY(0); opacity: 0; } }
+html[data-motion="off"] #results .result, html[data-motion="off"] .snip mark, html[data-motion="off"] .result.sel::before { animation: none !important; }
+html[data-motion="off"] .snip mark { background-size: 100% 100% !important; }
+@media (prefers-reduced-motion: reduce) { #results .result, .result.sel::before { animation: none !important; } .snip mark { animation: none !important; background-size: 100% 100% !important; } }
