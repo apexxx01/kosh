@@ -1,0 +1,6 @@
+Portal logins (move these to the password manager!!)
+
+GST portal - Sharma Traders: user sharmatraders_gst, password: Grain@2026demo
+Income-tax portal - office: password: Rao#Office99demo
+Office Wi-Fi password: raoassoc2026demo
+Test card for the payment gateway sandbox: 4111 1111 1111 1111

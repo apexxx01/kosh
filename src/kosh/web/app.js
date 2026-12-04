@@ -233,6 +233,7 @@ async function runSearch(pushUrl) {
   renderResults(res);
   HUD.query(res);
   if (typeof Cosmos !== "undefined") Cosmos.searched(res);
+  if (typeof Bench !== "undefined") Bench.searched(res);
 }
 function updateExportLinks() {
   const qs = new URLSearchParams({ q: S.q, sort: S.sort });
@@ -842,6 +843,7 @@ function bindEvents() {
     else if (k === "r") { const row = document.querySelector(`.result[data-index="${S.sel}"]`); if (row) toggleRelated(row, S.results[S.sel]); }
     else if (k === "w") { const row = document.querySelector(`.result[data-index="${S.sel}"]`); if (row) toggleReceipt(row, S.results[S.sel]); }
     else if (k === "h") { e.preventDefault(); openHealth(); }
+    else if (k === "a") { e.preventDefault(); if (typeof Bench !== "undefined") Bench.open(); }
     else if (k === "f") { e.preventDefault(); openFolderDlg(); }   // don't type the "f" into the path box
     else if (k === "?") { e.preventDefault(); $("#helpDlg").showModal(); }
     else if (k === "t") { e.preventDefault(); cycleLook(); }

@@ -412,6 +412,7 @@ const Cosmos = (() => {
     if ($("#observatory").dataset.gen === String(D.gen)) return;
     $("#observatory").dataset.gen = D.gen;
     renderStrip(); renderConstellation(); renderSide(); renderPipeline(); renderProof(); renderAsk();
+    if (typeof Bench !== "undefined") Bench.renderHome();
     Sky.build(D.ov.lexicon || []); Sky.start();
     document.querySelectorAll("[data-reveal]").forEach((s) => { if (s.classList.contains("in")) { s.querySelectorAll(".km .tr i").forEach((i) => (i.style.width = i.dataset.w)); s.querySelectorAll(".pipeline .num").forEach((n) => countUp(n, Number(n.dataset.to), Number(n.dataset.dig))); } else io.observe(s); });
   }
@@ -426,6 +427,11 @@ const Cosmos = (() => {
       ["Health report", "H", "Every file and what happened to it", () => openHealth()],
       ["Open the Chaos folder", "", "33 files built to break search tools", () => switchFolder(":chaos")],
       ["Open the demo notes", "", "A student's semester folder", () => switchFolder(":demo")],
+      ["Open the accounting-office demo", "", "A small CA practice: client files, KYC, deadlines", () => switchFolder(":office")],
+      ["Privacy scan", "A", "Personal data and secrets in this folder, masked", () => Bench.open("privacy")],
+      ["Versions", "", "Files that are copies of each other, and which is newest", () => Bench.open("versions")],
+      ["Deadlines", "", "Every date written in this folder, on one timeline", () => Bench.open("dates")],
+      ["Workbench", "", "Jump to Beyond search", () => jump("#bench")],
       ["Re-index now", "", "Re-read the folder immediately", async () => { try { const r = await post("/api/reindex", {}); toast(`Re-indexed: ${nf(r.docs || (S.status && S.status.docs))} documents`); } catch (e) { toast(e.message); } }],
       ["Take the tour", "", "Six slides, built from this folder", () => Tour.open()],
       ["Open the pitch deck", "", "Slides that read live numbers from this app", () => { location.href = "/pitch"; }],
@@ -572,7 +578,7 @@ const Cosmos = (() => {
     const max = document.documentElement.scrollHeight - innerHeight;
     $("#scrollLine").style.width = (max > 0 ? (scrollY / max) * 100 : 0) + "%";
     let cur = null;
-    for (const id of ["obs", "pipe", "proof"]) { const n = document.getElementById(id); if (n && n.getBoundingClientRect().top < innerHeight * 0.4) cur = id; }
+    for (const id of ["obs", "bench", "pipe", "proof"]) { const n = document.getElementById(id); if (n && n.getBoundingClientRect().top < innerHeight * 0.4) cur = id; }
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + cur));
     if (!motion) Sky.redraw();
   }

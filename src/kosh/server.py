@@ -25,12 +25,14 @@ from typing import Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
 from . import APP_NAME, APP_SLUG, TAGLINE, __version__
+from . import insight
 from .engine import Cancelled, Engine, RootError, default_index_dir
 from .rank import live_rankers
 from .registry import plugin_overview
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 DEMO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo", "semester")
+OFFICE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo", "office")
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/pitch": ("pitch.html", "text/html; charset=utf-8"),
@@ -39,6 +41,7 @@ STATIC = {
     "/tour.js": ("tour.js", "text/javascript; charset=utf-8"),
     "/skin.js": ("skin.js", "text/javascript; charset=utf-8"),
     "/cosmos.js": ("cosmos.js", "text/javascript; charset=utf-8"),
+    "/bench.js": ("bench.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/pitch.js": ("pitch.js", "application/javascript; charset=utf-8"),
     "/pitch.css": ("pitch.css", "text/css; charset=utf-8"),
@@ -293,7 +296,7 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
             if path == "/api/meta":
                 return self._json({"name": APP_NAME, "slug": APP_SLUG, "tagline": TAGLINE, "version": __version__,
                                    "plugins": plugin_overview(), "recent": _recent(),
-                                   "platform": sys.platform, "demo": DEMO_DIR})
+                                   "platform": sys.platform, "demo": DEMO_DIR, "office": OFFICE_DIR})
             if path == "/api/receipts":
                 return self._receipts()
             eng = self._engine()
@@ -324,6 +327,14 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
                 return self._json(rel)
             if path == "/api/health":
                 return self._json(eng.health())
+            if path == "/api/answer":
+                return self._json(insight.answer(eng, qs.get("q", "")[:500]))
+            if path == "/api/privacy":
+                return self._json(insight.privacy(eng))
+            if path == "/api/versions":
+                return self._json(insight.versions(eng))
+            if path == "/api/dates":
+                return self._json(insight.dates(eng))
             if path == "/api/stats":
                 return self._json(eng.stats())
             if path == "/api/export":
@@ -337,6 +348,8 @@ def make_handler(app: AppState, port_ref: Dict[str, int]):
                 target = body["path"].strip()
                 if target == ":demo":
                     target = DEMO_DIR
+                elif target == ":office":
+                    target = OFFICE_DIR
                 elif target == ":chaos":
                     from . import chaos
                     target = os.path.join(_state_dir(), "chaos-folder")

@@ -20,7 +20,7 @@
     <span class="folder-icon" aria-hidden="true">📁</span><span id="folderName">…</span>
   </button>
   <nav class="nav hud-only" aria-label="Sections">
-    <a href="#obs" data-nav>Constellations</a><a href="#pipe" data-nav>How it works</a><a href="#proof" data-nav>Proof</a>
+    <a href="#obs" data-nav>Constellations</a><a href="#bench" data-nav>Workbench</a><a href="#pipe" data-nav>How it works</a><a href="#proof" data-nav>Proof</a>
   </nav>
   <div class="spacer"></div>
   <div class="live-pill hud-only" id="livePill" title="Live index: the folder is re-checked every second"><i></i><span id="liveText">LIVE</span></div>
@@ -96,18 +96,23 @@
           </div>
         </div>
       </section>
+      <section class="o-sec" id="bench" data-reveal>
+        <header class="o-head"><span class="o-n">02</span><h2>Beyond search</h2>
+          <p>Ask a question and get the sentence. Find personal data before you share. Spot the five copies of one file. See every deadline. All from the same index, on this laptop.</p></header>
+        <div class="bench-grid o-body" id="benchGrid"></div>
+      </section>
       <section class="o-sec" id="pipe" data-reveal>
-        <header class="o-head"><span class="o-n">02</span><h2>What happens when you press Enter</h2>
+        <header class="o-head"><span class="o-n">03</span><h2>What happens when you press Enter</h2>
           <p>Six steps, all on this laptop. The numbers are this folder's, read from the running engine.</p></header>
         <ol class="pipeline o-body" id="pipeline"></ol>
       </section>
       <section class="o-sec" id="proof" data-reveal>
-        <header class="o-head"><span class="o-n">03</span><h2>Measured, not promised</h2>
+        <header class="o-head"><span class="o-n">04</span><h2>Measured, not promised</h2>
           <p id="proofLede">Every figure below is read from receipts.json, written by the benchmark on this machine.</p></header>
         <div class="proof-grid o-body" id="proofGrid"></div>
       </section>
       <section class="o-sec" id="ask" data-reveal>
-        <header class="o-head"><span class="o-n">04</span><h2>Ways to ask</h2><p>Start anywhere. Every chip runs a real search.</p></header>
+        <header class="o-head"><span class="o-n">05</span><h2>Ways to ask</h2><p>Start anywhere. Every chip runs a real search.</p></header>
       </section>
     </div>
     <div class="xray" id="xray" hidden></div>
@@ -155,13 +160,23 @@
   <span class="sb-cell sb-live" id="sbLive">● connecting</span>
   <span class="sb-cell" id="sbDocs"></span>
   <span class="sb-cell" id="sbLast">no search yet</span>
-  <span class="sb-keys"><span><kbd>/</kbd>search</span><span><kbd>J</kbd><kbd>K</kbd>move</span><span><kbd>W</kbd>why</span><span><kbd>R</kbd>related</span><span><kbd>H</kbd>health</span><span><kbd>⌘K</kbd>command</span></span>
+  <span class="sb-keys"><span><kbd>/</kbd>search</span><span><kbd>J</kbd><kbd>K</kbd>move</span><span><kbd>W</kbd>why</span><span><kbd>R</kbd>related</span><span><kbd>H</kbd>health</span><span><kbd>A</kbd>workbench</span><span><kbd>⌘K</kbd>command</span></span>
   <span class="sb-fill"></span>
   <button class="sb-cell sb-btn" id="sbMotion" title="Pause or resume the moving sky">Motion on</button>
   <button class="sb-cell sb-btn" id="sbLook" title="Switch to the plain look (T)">Look</button>
   <button class="sb-cell sb-btn" id="sbKeys" title="All keyboard shortcuts">? Keys</button>
   <span class="sb-cell sb-clock" id="sbClock"></span>
 </footer>
+
+<!-- Workbench (bench.js) -->
+<dialog id="benchDlg" class="dlg bench" aria-label="Workbench">
+  <div class="viewer-head">
+    <div class="viewer-titles"><div class="v-title">Workbench</div>
+      <div class="b-tabs" role="tablist"><button type="button" role="tab" data-btab="privacy">Privacy scan</button><button type="button" role="tab" data-btab="versions">Versions</button><button type="button" role="tab" data-btab="dates">Deadlines</button></div></div>
+    <button class="icon-btn" id="benchClose" title="Close (Esc)">✕</button>
+  </div>
+  <div id="benchBody" class="b-body"></div>
+</dialog>
 
 <!-- Command palette (cosmos.js) -->
 <dialog id="cmdDlg" class="dlg cmdk" aria-label="Command palette">
@@ -192,6 +207,7 @@
     <div id="folderErr" class="form-err" hidden></div>
     <div class="quick">
       <button type="button" class="pill" data-folder=":demo">Demo notes</button>
+      <button type="button" class="pill" data-folder=":office">Accounting office (demo)</button>
       <button type="button" class="pill danger" data-folder=":chaos">Chaos folder</button>
     </div>
     <div id="recentList" class="recent"></div>
@@ -238,6 +254,7 @@
     <tr><td><kbd>R</kbd></td><td>Related files (selected result)</td></tr>
     <tr><td><kbd>N</kbd> <kbd>Shift N</kbd></td><td>Next / previous match in the viewer</td></tr>
     <tr><td><kbd>H</kbd></td><td>Health report</td></tr>
+    <tr><td><kbd>A</kbd></td><td>Workbench: privacy scan, versions, deadlines (← → switch tabs)</td></tr>
     <tr><td><kbd>F</kbd></td><td>Change folder</td></tr>
     <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd> in the box</td><td>Search / leave the box (shortcuts then work)</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Close a window</td></tr>
@@ -250,6 +267,7 @@
 
 <script src="/app.js"></script>
 <script src="/tour.js"></script>
+<script src="/bench.js"></script>
 <script src="/cosmos.js"></script>
 </body>
 </html>

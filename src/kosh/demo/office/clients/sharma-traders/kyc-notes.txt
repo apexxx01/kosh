@@ -1,0 +1,11 @@
+KYC notes - Sharma Traders (collected 12 April 2026)
+
+Proprietor: Rakesh Sharma
+PAN: ZZZPZ9999Z
+Aadhaar: 9999 9999 9999
+Mobile: 98765 43210
+Email: rakesh.sharma@example.com
+Registered office: Shop 14, Grain Market, Northfield
+
+Bank for GST refunds: State Bank, IFSC SBIN0099999, account no: 000012345678
+Documents received: PAN card copy, Aadhaar copy, cancelled cheque, GST certificate.

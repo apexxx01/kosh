@@ -26,7 +26,7 @@ version = { attr = "kosh.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-kosh = ["web/*", "demo/semester/**/*"]
+kosh = ["web/*", "demo/semester/**/*", "demo/office/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
