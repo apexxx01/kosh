@@ -300,5 +300,5 @@ const Bench = (() => {
     const order = ["privacy", "versions", "dates"]; const i = order.indexOf(tab);
     show(order[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3]); e.preventDefault();
   });
-  return { open, searched, renderHome };
+  return { open, searched, renderHome, examples };
 })();

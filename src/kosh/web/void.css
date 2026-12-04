@@ -761,3 +761,36 @@ html[data-scan="on"] body { text-shadow: 0 0 6px rgba(169, 188, 255, .18); }
 }
 html[data-motion="off"] .hero-kicker::before, html[data-motion="off"] .scroll-cue i::after { animation: none; }
 [data-skin="void"] .rank .score, [data-skin="void"] .r-kind { text-transform: none; }
+
+/* ---------- landing details (land.js) ---------- */
+.moon, .ticker { display: none; }
+[data-skin="void"] .hero { position: relative; }
+[data-skin="void"] .moon { display: block; position: absolute; z-index: -1; top: 1vh; right: calc(50% - 720px); width: 600px; height: 408px; image-rendering: pixelated;
+  filter: drop-shadow(0 0 40px rgba(var(--acc), .25)); opacity: 0; animation: fadeIn 2s .3s var(--ease) forwards; pointer-events: none; }
+@media (max-width: 1500px) { [data-skin="void"] .moon { right: -150px; } }
+@media (max-width: 1200px) { [data-skin="void"] .moon { width: 420px; height: 286px; right: -120px; top: 2vh; opacity: .55; animation: none; } }
+@media (max-width: 760px) { [data-skin="void"] .moon { display: none; } }
+[data-skin="void"] .ticker { display: block; position: relative; width: 100vw; margin: 9vh calc(50% - 50vw) 0; padding: 14px 0; overflow: hidden;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .025) 20%, rgba(255, 255, 255, .025) 80%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+[data-skin="void"] .tk-run { display: inline-flex; white-space: nowrap; animation: tick 70s linear infinite; }
+[data-skin="void"] .ticker:hover .tk-run { animation-play-state: paused; }
+@keyframes tick { to { transform: translateX(-50%); } }
+[data-skin="void"] .tk-it { display: inline-flex; align-items: baseline; gap: 10px; padding: 0 30px; font: 500 12px var(--mono); }
+[data-skin="void"] .tk-it::before { content: "✦"; color: rgb(var(--acc)); font-size: 10px; margin-right: 6px; text-shadow: 0 0 8px rgb(var(--acc)); }
+[data-skin="void"] .tk-it i { font-style: normal; color: var(--muted); }
+[data-skin="void"] .tk-it b { color: #fff; font-weight: 500; }
+[data-skin="void"] body.searching .ticker { display: none; }
+[data-skin="void"] .obs { margin-top: 13vh; }
+html[data-motion="off"] [data-skin="void"] .tk-run, html[data-motion="off"] .tk-run { animation: none; }
+@media (prefers-reduced-motion: reduce) { .tk-run { animation: none !important; } }
+[data-skin="void"] .moon { pointer-events: auto; cursor: pointer; transition: filter .4s var(--ease); }
+[data-skin="void"] .moon:hover { filter: drop-shadow(0 0 60px rgba(var(--acc), .5)); }
+.comet { display: none; }
+[data-skin="void"] .comet { display: block; position: absolute; z-index: -1; left: 4%; top: 6vh; width: 4px; height: 4px; background: #fff; pointer-events: none; opacity: 0;
+  box-shadow: -4px -2px 0 rgba(255, 255, 255, .8), -8px -4px 0 rgba(var(--acc), .7), -12px -6px 0 rgba(var(--acc), .5), -16px -8px 0 rgba(var(--acc), .35), -20px -10px 0 rgba(var(--acc), .2), -24px -12px 0 rgba(var(--acc), .1), 0 0 10px #fff;
+  animation: comet 11s 3s linear infinite; }
+@keyframes comet { 0% { transform: translate(0, 0); opacity: 0; } 2% { opacity: 1; } 11% { opacity: 1; } 13% { transform: translate(46vw, 23vw); opacity: 0; } 100% { transform: translate(46vw, 23vw); opacity: 0; } }
+[data-skin="void"] .ticker { margin-top: 6vh; }
+html[data-motion="off"] .comet { animation: none; }
+@media (prefers-reduced-motion: reduce) { .comet { display: none !important; } }
