@@ -589,6 +589,7 @@ const Cosmos = (() => {
     for (const id of ["obs", "bench", "pipe", "proof"]) { const n = document.getElementById(id); if (n && n.getBoundingClientRect().top < innerHeight * 0.4) cur = id; }
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + cur));
     const cue = $("#scrollCue"); if (cue) cue.classList.toggle("gone", scrollY > 80);
+    document.body.classList.toggle("deep", scrollY > innerHeight * 0.55);
     if (!motion) Sky.redraw();
   }
 

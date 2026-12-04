@@ -26,6 +26,7 @@ const Flair = (() => {
     html.style.setProperty("--blue", a[0]);
     html.style.setProperty("--glow", `rgba(${a[1]},.55)`);
     window.__acc = a[1];
+    html.style.setProperty("--acc", a[1]);
     html.dataset.text = prefs.text; html.dataset.density = prefs.density;
     html.dataset.scan = prefs.scan; html.dataset.sky = prefs.sky;
   }
@@ -102,23 +103,6 @@ const Flair = (() => {
     setTimeout(finish, 650);
   }
 
-  /* ---------------- decode headings ---------------- */
-  const GLYPHS = "▖▘▝▗▚▞▙▟░▒▓█";
-  function decode(node) {
-    if (node.dataset.decoded || reduce) return;
-    node.dataset.decoded = "1";
-    const text = node.textContent; node.setAttribute("aria-label", text);
-    const t0 = performance.now(), dur = 900;
-    const step = (now) => {
-      const p = Math.min(1, (now - t0) / dur);
-      node.textContent = [...text].map((ch, i) => (ch === " " || i / text.length < p * 1.15 - 0.15) ? ch : GLYPHS[(Math.random() * GLYPHS.length) | 0]).join("");
-      if (p < 1) requestAnimationFrame(step); else node.textContent = text;
-    };
-    requestAnimationFrame(step);
-  }
-  new MutationObserver((ms) => { for (const m of ms) if (m.target.classList && m.target.classList.contains("in")) { const h = m.target.querySelector(".o-head h2"); if (h) decode(h); } })
-    .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
-
   /* ---------------- pixel icons ---------------- */
   const PIX = {
     answers: ["..########..", ".#........#.", "#..........#", "#.###.####.#", "#..........#", "#.#####.##.#", "#..........#", ".#........#.", "..###..###..", "....#.#.....", ".....#......"],
@@ -159,7 +143,9 @@ const Flair = (() => {
     const right = el("div", "fin-right");
     const word = el("pre", "fin-word"); word.setAttribute("aria-label", appName());
     const facts = el("div", "fin-facts");
-    right.append(word, facts);
+    const ttl = el("h2", "fin-title", "Everything above ran on this laptop.");
+    const sub = el("p", "fin-sub", "No account, no upload, no model download. Turn the Wi-Fi off and every number on this page still holds.");
+    right.append(ttl, sub, word, facts);
     wrap.append(planet, right);
     sec.appendChild(wrap);
     host.appendChild(sec);
