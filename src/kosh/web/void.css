@@ -877,3 +877,15 @@ html[data-motion="off"] .comet { animation: none; }
 [data-skin="void"] .hud .barcode, [data-skin="void"] .hud #hMachine:empty { display: none; }
 [data-skin="void"] .hud .spectrum { margin-top: 14px; }
 [data-skin="void"] .hud .spark { height: 30px; margin: 0 0 6px; }
+
+/* selected result: no box. A glowing accent rail and an accent title mark the hit */
+[data-skin="void"] .result.sel { background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0; }
+[data-skin="void"] .result.sel::before { left: 14px; top: 20px; bottom: 20px; width: 2px; border-radius: 2px;
+  background: linear-gradient(rgb(var(--acc)), rgba(var(--acc), .15)); box-shadow: 0 0 12px rgba(var(--acc), .9), 0 0 32px rgba(var(--acc), .4); }
+[data-skin="void"] .result.sel::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 46%; pointer-events: none; z-index: -1;
+  background: radial-gradient(60% 50% at 0% 40%, rgba(var(--acc), .10), transparent 70%); }
+[data-skin="void"] .result.sel .r-title { color: rgb(var(--acc)) !important; text-shadow: 0 0 24px rgba(var(--acc), .45); }
+[data-skin="void"] .result.sel .rank { color: rgb(var(--acc)); }
+[data-skin="void"] .result:not(.sel):hover { background: none; }
+[data-skin="void"] .result:not(.sel):hover .r-title { color: #fff; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .25); text-underline-offset: 5px; }
+[data-skin="void"] .result { isolation: isolate; }
