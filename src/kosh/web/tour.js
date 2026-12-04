@@ -100,7 +100,7 @@ const Tour = (() => {
   function visualKeys() {
     const v = el("div", "tv tv-keys");
     for (const [k, l] of [["/", "search"], ["J K", "move"], ["↵", "open"], ["W", "why this rank"], ["R", "related files"],
-                          ["H", "health report"], ["F", "change folder"], ["?", "all shortcuts"]]) {
+                          ["H", "health report"], ["F", "change folder"], ["⌘K", "every action"]]) {
       const c = el("div", ""); c.appendChild(el("kbd", "", k)); c.appendChild(el("span", "", l)); v.appendChild(c);
     }
     return v;
@@ -109,12 +109,12 @@ const Tour = (() => {
   function build() {
     const name = (S.meta && S.meta.name) || "";
     slides = [
-      ["Welcome", `${name}: Google for your own files`, "Private, offline, and it shows its work. It reads your notes, emails, PDFs, Word, Excel and PowerPoint files, and finds the one you need in milliseconds.", visualWelcome],
-      ["Search", "Type what you remember", "A word, a phrase, a half-remembered name. Results are ranked by how much each file talks about it, with the best passage highlighted.", visualSearch],
+      ["Welcome", `${name}: Google for your own files`, "Private, offline, and it shows its work. Every star in the sky behind the page is a real word from this folder; type, and the ones you ask about light up.", visualWelcome],
+      ["Search", "Type what you remember", "A word, a phrase, a half-remembered name. Suggestions come from the folder's own words, with how many files use each. Results are ranked by how much each file talks about it.", visualSearch],
       ["Why this rank", "Every result shows its math", "Press W on a result to see exactly why it ranked there: how often each word appears, how rare it is, and the bonuses. You can check the arithmetic.", visualReceipt],
       ["Related files", "Find what you didn't search for", "Press R on a result to find files that talk about the same things: the follow-up email, the receipt, the older draft.", visualRelated],
       ["Messy folders", "Nothing breaks it", "Empty files, broken documents, disguised binaries, locked files: each one is listed in the Health report (H) with a reason in plain English.", visualHealth],
-      ["Ready", "Live, private, keyboard-first", "Save a file and it's searchable within seconds. Nothing leaves this computer. These keys do almost everything:", visualKeys],
+      ["Ready", "Live, private, keyboard-first", "Save a file and it's searchable within seconds. Nothing leaves this computer. Scroll down the home page for the topic map and the proof. These keys do almost everything:", visualKeys],
     ];
   }
 

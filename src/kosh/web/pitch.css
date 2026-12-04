@@ -125,3 +125,27 @@ table.deck-table { border-collapse: collapse; font-size: .72em; width: 100%; max
 [data-skin="void"] .deck-hint { font-family: var(--mono); }
 @media (max-width: 760px) { [data-skin="void"] .db-cell:not(.db-no) { display: none; } }
 @media (prefers-reduced-motion: reduce) { [data-skin="void"] .slide.on > * { animation: none; } }
+
+/* ---------- night-sky alignment: the deck uses the app's type and geometry ---------- */
+[data-skin="void"] .slide h1 { font: 400 clamp(90px, 13vw, 210px)/.9 var(--serif); letter-spacing: -.04em; background: none; color: var(--ink); -webkit-text-fill-color: currentColor; }
+[data-skin="void"] .slide h2 { font: 400 clamp(38px, 4.6vw, 76px)/1 var(--serif); letter-spacing: -.03em; max-width: 22ch; }
+[data-skin="void"] .slide h3 { font: 400 1.15em var(--serif); }
+[data-skin="void"] .slide .kicker { font: 500 .5em var(--mono); letter-spacing: .14em; color: var(--blue); }
+[data-skin="void"] .hero-num { font-family: var(--serif); font-weight: 400; background: none; color: var(--ink); -webkit-text-fill-color: currentColor; }
+[data-skin="void"] .hero-num small { font-family: var(--font); }
+[data-skin="void"] .tile, [data-skin="void"] .live-results .r, [data-skin="void"] .pipe .step, [data-skin="void"] .chip, [data-skin="void"] .live-box input,
+[data-skin="void"] .deck-nav button { border-radius: 0 !important; }
+[data-skin="void"] .tile b { font-family: var(--serif); font-weight: 400; }
+[data-skin="void"] .tile.bad b { color: var(--amber); }
+[data-skin="void"] .live-box input { border-color: rgba(169, 188, 255, .5); box-shadow: 0 0 0 5px rgba(169, 188, 255, .06); font-family: var(--font); }
+[data-skin="void"] .live-results .r b, [data-skin="void"] .live-results .r h3 { font-family: var(--serif); font-weight: 400; font-size: 1.15em; }
+[data-skin="void"] .slide li::before { border-radius: 0; width: 5px; height: 5px; background: var(--blue); transform: rotate(45deg); box-shadow: 0 0 8px var(--glow); }
+[data-skin="void"] .db-brand { font: 400 22px var(--serif); text-transform: none; letter-spacing: -.01em; }
+[data-skin="void"] .db-brand::before { width: 8px; height: 8px; background: #fff; box-shadow: 0 0 0 3px rgba(169, 188, 255, .15), 0 0 14px 2px var(--glow); }
+[data-skin="void"] .deck-progress i { background: linear-gradient(90deg, transparent, var(--blue)); }
+[data-skin="void"] #dots i.on { border-radius: 0; background: var(--blue); }
+[data-skin="void"] .title-slide .hole { display: none; }
+[data-skin="void"] .title-slide::after { content: ""; position: absolute; left: 50%; top: 22%; width: 8px; height: 8px; border-radius: 50%; background: #fff; transform: translateX(-50%);
+  box-shadow: 0 0 0 14px rgba(169, 188, 255, .06), 0 0 0 38px rgba(169, 188, 255, .03), 0 0 60px 16px rgba(150, 175, 255, .45); }
+[data-skin="void"] .yes { color: var(--blue); }
+[data-skin="void"] .deck-table tr.us td { background: rgba(169, 188, 255, .07); }
