@@ -114,7 +114,8 @@ const Cosmos = (() => {
         const r = Math.max(0.6, k * (0.5 + s.b * 1.1)) * (1 + s.hot * 1.4);
         if (s.hot > 0.05 && fade > 0.3) {
           const g = ctx.createRadialGradient(x, y, 0, x, y, 18 * s.hot + r * 4);
-          g.addColorStop(0, `rgba(169,188,255,${0.5 * s.hot})`); g.addColorStop(1, "rgba(169,188,255,0)");
+          const ac = window.__acc || "169,188,255";
+          g.addColorStop(0, `rgba(${ac},${0.5 * s.hot})`); g.addColorStop(1, `rgba(${ac},0)`);
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 18 * s.hot + r * 4, 0, 6.283); ctx.fill();
           hot.push([x, y, s]);
         }
@@ -134,7 +135,7 @@ const Cosmos = (() => {
       // join the lit words into a constellation, in order around the centre
       if (hot.length > 1 && fade > 0.3) {
         hot.sort((a, b) => Math.atan2(a[1] - H * 0.42, a[0] - W / 2) - Math.atan2(b[1] - H * 0.42, b[0] - W / 2));
-        ctx.strokeStyle = "rgba(169,188,255,0.35)"; ctx.lineWidth = 0.8; ctx.setLineDash([2, 4]);
+        ctx.strokeStyle = `rgba(${window.__acc || "169,188,255"},0.35)`; ctx.lineWidth = 0.8; ctx.setLineDash([2, 4]);
         ctx.beginPath(); hot.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (hot.length > 2) ctx.closePath(); ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -440,6 +441,7 @@ const Cosmos = (() => {
       ["Proof", "", "Jump to the measured numbers", () => jump("#proof")],
       [motion ? "Pause the sky" : "Animate the sky", "", "Motion on or off", () => toggleMotion()],
       ["Switch look", "T", "Night sky, plain light, plain dark", () => cycleLook()],
+      ["Make it yours", ",", "Accent colour, text size, density, scanlines, sky, intro", () => Flair.openPrefs()],
       ["Keyboard shortcuts", "?", "Everything the keyboard can do", () => $("#helpDlg").showModal()],
     ].concat(S.q && S.q.trim() ? [["Export results as CSV", "", `For “${S.q}”`, () => { location.href = $("#exportCsv").href; }], ["Export results as JSON", "", `For “${S.q}”`, () => { location.href = $("#exportJson").href; }]] : []);
     const fuzzy = (txt, q) => { txt = txt.toLowerCase(); let i = 0; for (const ch of q) { i = txt.indexOf(ch, i); if (i < 0) return false; i++; } return true; };

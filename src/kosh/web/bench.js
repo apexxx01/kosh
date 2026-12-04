@@ -242,7 +242,11 @@ const Bench = (() => {
     grid.textContent = "";
     const tile = (cls, title, sub, onclick) => {
       const t = el("div", "b-tile panel " + cls); t.tabIndex = 0;
-      const h = el("div", "p-h"); h.appendChild(el("b", "", title)); h.appendChild(el("span", "", sub)); t.appendChild(h);
+      const h = el("div", "p-h");
+      const pn = { "t-ask": "answers", "t-priv": "privacy", "t-ver": "versions", "t-dates": "dates" }[cls];
+      const tb = el("b", "", title);
+      if (pn && typeof Flair !== "undefined") tb.prepend(Flair.pixel(pn, 20));
+      h.appendChild(tb); h.appendChild(el("span", "", sub)); t.appendChild(h);
       if (onclick) { t.onclick = onclick; t.onkeydown = (e) => { if (e.key === "Enter") onclick(); }; }
       grid.appendChild(t); return t;
     };
