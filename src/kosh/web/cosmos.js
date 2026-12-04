@@ -362,7 +362,7 @@ const Cosmos = (() => {
       const p3 = panel("w7");
       big(p3, String(ch.crashes), `crashes on ${ch.entries} entries built to break search tools`);
       const g = el("div", "chaos"); let k = 0;
-      for (const st of ["indexed", "warning", "empty", "skipped", "ignored"]) for (let i = 0; i < (ch.counts[st] || 0); i++) { const c = el("i", st); c.style.setProperty("--i", k++); c.title = st; g.appendChild(c); }
+      for (const st of ["indexed", "warning", "empty", "skipped", "ignored"]) for (let i = 0; i < (ch.counts[st] || 0); i++) { const c = el("i", "c-" + st); c.style.setProperty("--i", k++); c.title = st; g.appendChild(c); }
       p3.appendChild(g);
       const key = el("div", "key");
       for (const [st, lab] of [["indexed", "indexed"], ["warning", "indexed with a note"], ["empty", "empty"], ["skipped", "unreadable, explained"], ["ignored", "system files"]]) {
