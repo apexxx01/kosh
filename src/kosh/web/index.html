@@ -5,20 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Search</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/skin.js"></script>
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/hud.css">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/" aria-label="Home"><img src="/logo.svg" alt="" class="brand-mark"><span class="brand-name" data-app-name></span></a>
+  <a class="brand" href="/" aria-label="Home"><img src="/logo.svg" alt="" class="brand-mark"><span class="brand-name" data-app-name></span><span class="rev hud-only" id="rev"></span></a>
   <button class="folder-chip" id="folderChip" title="Change folder (F)">
     <span class="folder-icon" aria-hidden="true">📁</span><span id="folderName">…</span>
   </button>
   <div class="spacer"></div>
+  <div class="live-pill hud-only" id="livePill" title="Live index: the folder is re-checked every second"><i></i><span id="liveText">LIVE</span></div>
   <button class="health-chip" id="healthChip" title="Health report (H)">Health</button>
-  <button class="icon-btn" id="themeBtn" title="Light / dark">◐</button>
+  <button class="icon-btn" id="themeBtn" title="Switch look: HUD / calm light / calm dark (T)">◐</button>
   <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
 </header>
+<div class="ticker hud-only" aria-hidden="true"><div class="ticker-track" id="tickerTrack"></div></div>
 
+<div class="shell">
 <main class="main">
   <section class="search-area">
     <form id="searchForm" class="search-form" role="search" autocomplete="off">
@@ -77,6 +82,40 @@
   </section>
 </main>
 
+<aside class="hud" id="hud" aria-label="Live telemetry from this index">
+  <section><h4>Server errors · this session <span>●</span></h4><div class="big red" id="hCrash">0</div>
+    <div class="note" id="hCrashNote">counted live in this browser · unreadable files are listed in Health, never fatal</div></section>
+  <section><h4>Index</h4><div class="cells">
+    <div>Documents<b id="hDocs">0</b></div><div>Files<b id="hFiles">0</b></div>
+    <div>Unique terms<b id="hTerms">0</b></div><div>Avg words<b id="hAvg">0</b></div></div></section>
+  <section><h4>Health <span id="hHealthTotal"></span></h4><div class="hbar" id="hHealthBar"></div><div class="legend" id="hHealthLegend"></div></section>
+  <section><h4>Search latency <span id="hLatNow">–</span></h4><svg class="spark" id="hSpark" preserveAspectRatio="none"></svg>
+    <div class="kv"><span>Searches this session</span><b id="hQn">0</b></div>
+    <div class="kv"><span>Median / slowest</span><b id="hQmed">–</b></div></section>
+  <section><h4>Last query <span id="hQhits"></span></h4><div id="hTerms2"><div class="note">type a search to see each word's rarity</div></div>
+    <div class="spectrum" id="hSpectrum" title="Relevance of each result, best first"></div></section>
+  <section><h4>Mix by type</h4><div id="hKinds"></div></section>
+  <section><h4>Live watcher</h4>
+    <div class="kv"><span>Last scan</span><b id="hScan">–</b></div>
+    <div class="kv"><span>Changes seen</span><b id="hGen">0</b></div>
+    <div class="kv"><span>Ranker</span><b id="hRanker">BM25 k1 1.2 b 0.6</b></div>
+    <div class="kv"><span>Listening on</span><b>127.0.0.1 only</b></div></section>
+  <section><h4>Scale lab <span id="hCommit"></span></h4>
+    <div class="kv"><span>50,000 notes · typical</span><b id="hP50">–</b></div>
+    <div class="kv"><span>50,000 notes · slowest 5%</span><b id="hP95">–</b></div>
+    <div class="kv"><span>Relevance (judged)</span><b id="hRel">–</b></div>
+    <div class="kv"><span>Tests passing</span><b id="hTests">–</b></div>
+    <div class="note" id="hMachine"></div><div class="barcode"></div></section>
+</aside>
+</div>
+
+<footer class="keybar" aria-hidden="true">
+  <span><kbd>/</kbd>Search</span><span><kbd>↵</kbd><kbd>Esc</kbd>Leave box</span><span><kbd>J</kbd><kbd>K</kbd>Move</span><span><kbd>↵</kbd>Open</span><span><kbd>W</kbd>Why this rank</span>
+  <span><kbd>H</kbd>Health</span><span><kbd>F</kbd>Folder</span><span><kbd>T</kbd>Calm look</span><span><kbd>?</kbd>Help</span>
+  <span class="clock" id="clock"></span>
+</footer>
+<div class="boot" id="boot" hidden><pre id="bootLog"></pre></div>
+
 <div id="toast" class="toast" role="status" hidden></div>
 
 <!-- Folder picker -->
@@ -134,7 +173,9 @@
     <tr><td><kbd>N</kbd> <kbd>Shift N</kbd></td><td>Next / previous match in the viewer</td></tr>
     <tr><td><kbd>H</kbd></td><td>Health report</td></tr>
     <tr><td><kbd>F</kbd></td><td>Change folder</td></tr>
-    <tr><td><kbd>Esc</kbd></td><td>Close / clear</td></tr>
+    <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd> in the box</td><td>Search / leave the box (shortcuts then work)</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Close a window</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Switch look: HUD, calm light, calm dark</td></tr>
     <tr><td><kbd>?</kbd></td><td>This help</td></tr>
   </table>
 </dialog>

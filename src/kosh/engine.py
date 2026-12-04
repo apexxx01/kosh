@@ -149,9 +149,17 @@ class Engine:
             with open(path, "rb") as f:
                 header = json.loads(f.readline().decode("utf-8"))
                 body = f.read()
-            if not isinstance(header, dict) or header.get("root") != self.root \
-                    or header.get("settings") != self._settings_sig():
-                raise ValueError("cache was built for a different folder or settings")
+            if not isinstance(header, dict) or header.get("root") != self.root:
+                raise ValueError("cache was built for a different folder")
+            if header.get("settings") != self._settings_sig():
+                # a newer version or different settings: an expected rebuild, not damage
+                self.notes.append("Index was saved by a different version or settings; rebuilt it for this one.")
+                self.store, self.files = self.store_cls(), {}
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                return
             if hashlib.sha256(body).hexdigest() != header.get("sha256"):
                 raise ValueError("checksum mismatch")
             data = json.loads(body.decode("utf-8"))

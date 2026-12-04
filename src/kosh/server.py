@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -34,6 +35,8 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/pitch": ("pitch.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/hud.css": ("hud.css", "text/css; charset=utf-8"),
+    "/skin.js": ("skin.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/pitch.js": ("pitch.js", "application/javascript; charset=utf-8"),
     "/pitch.css": ("pitch.css", "text/css; charset=utf-8"),
@@ -147,8 +150,15 @@ def _recent_path() -> str:
     return os.path.join(_state_dir(), "recent.json")
 
 
+def _is_temporary(path: str) -> bool:
+    """Scratch folders (test runs, unzipped downloads) don't belong in the Recent list."""
+    real = os.path.realpath(path)
+    temps = {os.path.realpath(tempfile.gettempdir()), "/private/tmp", "/tmp", "/private/var/folders", "/var/folders"}
+    return any(real == t or real.startswith(t.rstrip(os.sep) + os.sep) for t in temps)
+
+
 def _remember_folder(root: str) -> None:
-    if root.startswith(os.path.join(_state_dir(), "chaos")):
+    if root.startswith(os.path.join(_state_dir(), "chaos")) or _is_temporary(root):
         return
     try:
         items = _recent()
@@ -164,6 +174,8 @@ def _recent() -> List[str]:
     try:
         with open(_recent_path(), "r", encoding="utf-8") as f:
             data = json.load(f)
+        if isinstance(data, list):
+            data = [x for x in data if isinstance(x, str) and not _is_temporary(x)]
         return [x for x in data if isinstance(x, str)][:8]
     except (OSError, ValueError):
         return []

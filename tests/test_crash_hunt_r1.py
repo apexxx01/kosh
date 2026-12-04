@@ -221,3 +221,19 @@ class SmallFixesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecentFolderTests(unittest.TestCase):
+    def test_temporary_folders_are_not_remembered(self):
+        from kosh import server
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as scratch:
+            os.environ["KOSH_HOME"] = home
+            try:
+                server._remember_folder(scratch)
+                self.assertNotIn(scratch, server._recent())
+                keep = str(Path(__file__).resolve().parents[1] / "src" / "kosh" / "demo" / "semester")
+                server._remember_folder(keep)
+                Path(server._recent_path()).write_text(json.dumps([keep, scratch, "/private/tmp/x"]))
+                self.assertEqual(server._recent(), [keep])
+            finally:
+                os.environ.pop("KOSH_HOME", None)

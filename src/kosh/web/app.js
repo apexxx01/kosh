@@ -23,7 +23,9 @@ const TERM_COLORS = ["var(--t1)", "var(--t2)", "var(--t3)", "var(--t4)", "var(--
 async function api(path, params, opts) {
   const url = new URL(path, location.origin);
   if (params) for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
-  const res = await fetch(url, opts);
+  let res;
+  try { res = await fetch(url, opts); } catch (e) { S.serverErrors = (S.serverErrors || 0) + 1; HUD.errors(); throw e; }
+  if (res.status >= 500) { S.serverErrors = (S.serverErrors || 0) + 1; HUD.errors(); }
   let data = null;
   try { data = await res.json(); } catch (e) { data = { error: "Unexpected response from the server." }; }
   if (!res.ok) { const err = new Error((data && data.error) || res.statusText); err.status = res.status; throw err; }
@@ -80,6 +82,7 @@ async function boot() {
     document.title = S.meta.name + " · " + S.meta.tagline;
     document.querySelectorAll("[data-app-name]").forEach((n) => (n.textContent = S.meta.name));
     document.querySelectorAll("[data-app-tagline]").forEach((n) => (n.textContent = S.meta.tagline));
+    $("#rev").textContent = "REV " + S.meta.version;
   } catch (e) { /* server will tell us more via status */ }
   const params = new URLSearchParams(location.search);
   S.q = params.get("q") || "";
@@ -95,7 +98,9 @@ async function boot() {
   });
   $("#tryChips").firstChild.remove();
   bindEvents();
+  HUD.init();
   await pollStatus(true);
+  HUD.bootSequence();
   setInterval(pollStatus, 1500);
   $("#q").focus();
 }
@@ -118,6 +123,7 @@ async function pollStatus(first) {
   try { st = await api("/api/status"); } catch (e) { showBanner("error", "Lost contact with the search server. Is it still running?"); return; }
   const prevState = S.status && S.status.state;
   S.status = st;
+  HUD.live(st);
   $("#folderName").textContent = st.root ? shortRoot(st.root) : "Choose a folder";
   $("#folderChip").title = (st.root || "") + "  (F to change)";
   if (st.state === "building") {
@@ -135,6 +141,7 @@ async function pollStatus(first) {
     const changed = !first && prevState === "ready" && st.generation !== S.generation;
     S.generation = st.generation;
     refreshHealthChip();
+    HUD.stats();
     if (changed) {
       const ev = (st.events || []).filter((e) => e.at > S.lastEventAt && e.kind === "update").pop();
       if (ev) toast(liveMsg(ev));
@@ -166,6 +173,7 @@ async function refreshHealthChip() {
     });
     chip.title = `${c.indexed + c.warning} indexed · ${c.empty} empty · ${c.skipped} skipped · ${c.ignored} ignored (H)`;
     S.health = h;
+    HUD.health(h);
   } catch (e) { /* ignore */ }
 }
 
@@ -202,6 +210,7 @@ async function runSearch(pushUrl) {
   }
   if (id !== S.reqId) return; // a newer keystroke won
   renderResults(res);
+  HUD.query(res);
 }
 function updateExportLinks() {
   const qs = new URLSearchParams({ q: S.q, sort: S.sort });
@@ -305,6 +314,7 @@ function renderResults(res) {
   if (res.total > S.results.length) sum.appendChild(document.createTextNode(` · showing top ${S.results.length}`));
   const list = $("#results");
   S.results.forEach((r, i) => list.appendChild(renderResult(r, i)));
+  list.classList.remove("scan"); void list.offsetWidth; list.classList.add("scan");
   markSel();
 }
 
@@ -317,7 +327,9 @@ function renderFolderFacets(res) {
   box.appendChild(el("span", "lbl", "Folder"));
   for (const [name, n] of folders) {
     const on = active.has(name.toLowerCase());
-    const b = el("button", "facet" + (on ? " on" : ""), "📁 " + name);
+    const b = el("button", "facet" + (on ? " on" : ""));
+    b.appendChild(el("span", "calm-only", "📁 "));
+    b.appendChild(document.createTextNode(name));
     b.appendChild(el("span", "n", n));
     // the query language has no spaces in values: use the most distinctive word of the folder name
     const token = name.split(/\s+/).sort((a, b2) => b2.length - a.length)[0];
@@ -346,7 +358,9 @@ function renderFacets(res) {
   box.appendChild(all);
   for (const k of ["note", "email", "doc", "web"]) {
     if (!kinds[k]) continue;
-    const b = el("button", "facet" + (active.has(k) ? " on" : ""), KIND[k][0] + " " + KIND[k][1] + "s");
+    const b = el("button", "facet" + (active.has(k) ? " on" : ""));
+    b.appendChild(el("span", "calm-only", KIND[k][0] + " "));
+    b.appendChild(document.createTextNode(KIND[k][1] + "s"));
     b.appendChild(el("span", "n", kinds[k]));
     b.onclick = () => setType(k);
     box.appendChild(b);
@@ -362,10 +376,15 @@ function setType(kind) {
 function renderResult(r, i) {
   const row = el("article", "result");
   row.dataset.index = i;
-  row.appendChild(el("div", "rank", r.rank));
+  const rk = el("div", "rank");
+  rk.appendChild(el("span", "calm-only", r.rank));
+  rk.appendChild(el("span", "hud-only", String(r.rank).padStart(2, "0")));
+  if (r.score !== undefined && r.receipt) rk.appendChild(el("span", "score hud-only", "SCORE " + r.score.toFixed(2)));
+  row.appendChild(rk);
   const body = el("div", "r-body");
   const head = el("div", "r-head");
   head.appendChild(el("span", "r-icon", (KIND[r.kind] || KIND.note)[0]));
+  head.appendChild(el("span", "r-kind hud-only k-" + r.kind, ((KIND[r.kind] || KIND.note)[1]).toUpperCase()));
   const title = el("button", "r-title", r.title || r.name);
   title.onclick = () => openViewer(i);
   head.appendChild(title);
@@ -379,6 +398,7 @@ function renderResult(r, i) {
     p.appendChild(highlighted(sn.text, sn.highlights));
     body.appendChild(p);
   }
+  body.appendChild(HUD.mix(r));
   if (r.more > 0) body.appendChild(el("div", "more", `+${r.more} more match${r.more === 1 ? "" : "es"} in this file`));
 
   const meta = el("div", "r-meta");
@@ -458,7 +478,7 @@ function toggleReceipt(row, r) {
     if (!t.matched) { add([[`“${t.term}”`, "", color], ["not in this file", ""], ["0.00", "num"]]); return; }
     const where = [];
     if (t.tf_body) where.push(`${t.tf_body}× in text`);
-    if (t.tf_title) where.push(`${t.tf_title}× in name/title (counts double)`);
+    if (t.tf_title) where.push(`${t.tf_title}× in name/title (each adds 2 extra mentions)`);
     let via = t.via && t.via !== t.term ? ` via ${t.via}` : "";
     if (t.exact === false) via += ` (only as “${(t.found_as || []).join("”, “") || "another form"}”${t.variant_coverage < 1 ? ", counts as ¼ word for coverage" : ""})`;
     add([[`“${t.term}”${via}`, "", color],
@@ -611,8 +631,23 @@ async function switchFolder(path) {
 
 /* ---------- theme / clipboard ---------- */
 function applyTheme(t) {
+  if (document.documentElement.dataset.skin === "hud") { document.documentElement.dataset.theme = "dark"; return; }
   const theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   document.documentElement.dataset.theme = theme;
+}
+/* T or the ◐ button: HUD -> calm light -> calm dark -> HUD. */
+function cycleLook() {
+  const root = document.documentElement;
+  const cur = root.dataset.skin === "hud" ? "hud" : root.dataset.theme === "dark" ? "dark" : "light";
+  const next = { hud: "light", light: "dark", dark: "hud" }[cur];
+  try {
+    localStorage.setItem("kosh-skin", next === "hud" ? "hud" : "calm");
+    if (next !== "hud") localStorage.setItem("kosh-theme", next);
+  } catch (e) { /* private mode */ }
+  root.dataset.skin = next === "hud" ? "hud" : "calm";
+  root.dataset.theme = next === "hud" ? "dark" : next;
+  toast(next === "hud" ? "HUD look" : "Calm look (" + next + ")");
+  HUD.redraw();
 }
 function copyText(t, msg) {
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(msg), () => toast(t));
@@ -620,7 +655,8 @@ function copyText(t, msg) {
 
 /* ---------- events ---------- */
 function bindEvents() {
-  $("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(debounceT); runSearch(true); });
+  // Enter searches and leaves the box, so single-key shortcuts (W, H, J/K) work right away; / comes back.
+  $("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(debounceT); runSearch(true); $("#q").blur(); });
   $("#q").addEventListener("input", scheduleSearch);
   $("#sort").addEventListener("change", () => runSearch(true));
   $("#when").addEventListener("change", () => {
@@ -634,11 +670,11 @@ function bindEvents() {
   $("#healthChip").onclick = openHealth;
   $("#helpBtn").onclick = () => $("#helpDlg").showModal();
   $("#helpClose").onclick = () => $("#helpDlg").close();
-  $("#themeBtn").onclick = () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    localStorage.setItem("kosh-theme", next);
-    applyTheme(next);
-  };
+  $("#themeBtn").onclick = cycleLook;
+  $("#q").addEventListener("input", () => {
+    const f = $("#searchForm");
+    f.classList.remove("pulse"); void f.offsetWidth; f.classList.add("pulse");
+  });
   $("#folderForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const p = $("#folderInput").value.trim();
@@ -668,13 +704,14 @@ function bindEvents() {
     }
     if (anyDialog) return;
     if (e.key === "Escape" && typing && document.activeElement.id === "q") {
-      if ($("#q").value) { $("#q").value = ""; runSearch(true); } else { $("#q").blur(); }
+      $("#q").blur();   // keep the query and results; the clear button or select-all empties it
       return;
     }
     if (typing) {
       if (document.activeElement.id === "q" && (e.key === "ArrowDown" || e.key === "ArrowUp") && S.results.length) {
         S.sel = Math.max(0, Math.min(S.results.length - 1, S.sel + (e.key === "ArrowDown" ? 1 : -1)));
         markSel(); e.preventDefault();
+        $("#q").blur();   // now J/K, W, Enter act on the selection
       }
       return;
     }
@@ -684,9 +721,10 @@ function bindEvents() {
     else if (k === "k" || k === "ArrowUp") { if (S.results.length) { S.sel = Math.max(0, S.sel - 1); markSel(); e.preventDefault(); } }
     else if (k === "Enter" || k === "o") { if (S.sel >= 0) openViewer(S.sel); }
     else if (k === "w") { const row = document.querySelector(`.result[data-index="${S.sel}"]`); if (row) toggleReceipt(row, S.results[S.sel]); }
-    else if (k === "h") openHealth();
-    else if (k === "f") openFolderDlg();
-    else if (k === "?") $("#helpDlg").showModal();
+    else if (k === "h") { e.preventDefault(); openHealth(); }
+    else if (k === "f") { e.preventDefault(); openFolderDlg(); }   // don't type the "f" into the path box
+    else if (k === "?") { e.preventDefault(); $("#helpDlg").showModal(); }
+    else if (k === "t") { e.preventDefault(); cycleLook(); }
     else if (k === "Escape") { $("#q").focus(); }
   });
 }
@@ -698,5 +736,229 @@ setInterval(() => {
     openHealth();
   }
 }, 500);
+
+/* ---------- HUD: live telemetry. Every number below comes from the engine's API
+   (/api/status, /api/stats, /api/health, /api/search, /api/receipts) or is measured
+   in this browser (search latency, server errors). Nothing is invented. ---------- */
+const HUD = (() => {
+  const on = () => document.documentElement.dataset.skin === "hud";
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const nf = (n) => Number(n || 0).toLocaleString();
+  const D = { stats: null, health: null, receipts: null, lat: [], queries: 0, last: null };
+  const STATUS = [["indexed", "indexed", "var(--fg)"], ["warning", "with a note", "var(--hatch)"], ["empty", "empty", "transparent"],
+                  ["skipped", "unreadable", "var(--accent)"], ["ignored", "ignored", "var(--dim)"]];
+
+  function count(node, value, digits) {
+    if (!node) return;
+    const to = Number(value) || 0;
+    const from = Number(node.dataset.v || 0);
+    node.dataset.v = to;
+    const fmt = (v) => digits ? v.toFixed(digits) : Math.round(v).toLocaleString();
+    if (calm.matches || !on() || from === to) { node.textContent = fmt(to); return; }
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 450);
+      node.textContent = fmt(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function row(label, frac, val, red) {
+    const r = el("div", "row" + (red ? " red" : ""));
+    r.appendChild(el("span", "", label));
+    const tr = el("span", "track"); const i = el("i"); i.style.width = Math.max(0, Math.min(100, frac * 100)) + "%"; tr.appendChild(i);
+    r.appendChild(tr); r.appendChild(el("b", "", val));
+    return r;
+  }
+
+  async function init() {
+    try { D.receipts = await api("/api/receipts"); } catch (e) { D.receipts = null; }
+    scale();
+    const tickClock = () => { const c = $("#clock"); if (c) c.textContent = new Date().toLocaleTimeString([], { hour12: false }) + " LOCAL"; };
+    tickClock(); setInterval(tickClock, 1000);
+    setInterval(() => {
+      if (!on() || calm.matches) return;
+      const b = document.querySelector(".brand-name");
+      if (!b) return;
+      b.classList.remove("glitch"); void b.offsetWidth; b.classList.add("glitch");
+    }, 9000);
+  }
+  function scale() {
+    const r = D.receipts;
+    if (!r || !r.scale) { $("#hMachine").textContent = "run kosh bench to measure this machine"; return; }
+    const big = r.scale[r.scale.length - 1];
+    $("#hCommit").textContent = r.commit || "";
+    $("#hP50").textContent = big.p50_ms.toFixed(1) + " ms";
+    $("#hP95").textContent = big.p95_ms.toFixed(1) + " ms";
+    if (r.relevance) $("#hRel").textContent = `${r.relevance.hit_at_1}/${r.relevance.queries} · MRR ${r.relevance.mrr.toFixed(3)}`;
+    if (r.tests) $("#hTests").textContent = `${r.tests.count} on ${(r.tests.runs || []).length || 1} Pythons`;
+    const m = r.machine || {};
+    $("#hMachine").textContent = `Measured by kosh bench on ${m.cpu || "this machine"} · ${big.docs.toLocaleString()} synthetic notes`;
+    ticker();
+  }
+  function live(st) {
+    const p = $("#livePill"), t = $("#liveText");
+    if (!p) return;
+    const ok = st.state === "ready" && !st.missing;
+    p.classList.toggle("off", !ok);
+    t.textContent = st.state === "building" ? "INDEXING " + nf(st.progress && st.progress.files) : st.missing ? "FOLDER MISSING" : ok ? "LIVE" : st.state.toUpperCase();
+  }
+  async function stats() {
+    try { D.stats = await api("/api/stats"); } catch (e) { return; }
+    const s = D.stats;
+    count($("#hDocs"), s.docs); count($("#hFiles"), s.files); count($("#hTerms"), s.terms); count($("#hAvg"), s.avg_words);
+    $("#hScan").textContent = s.last_scan ? `${s.last_scan.unchanged + s.last_scan.changed + s.last_scan.added} files · ${(s.last_scan.seconds * 1000).toFixed(1)} ms` : "–";
+    $("#hGen").textContent = nf(s.generation);
+    $("#hRanker").textContent = s.ranker === "tfidf" ? "TF-IDF" : s.ranker === "bm25" ? "BM25 · k1 1.2 · b 0.6" : String(s.ranker).toUpperCase();
+    const k = $("#hKinds"); k.textContent = "";
+    const names = { note: "Notes", email: "Emails", doc: "Docs", web: "Web" };
+    const max = Math.max(1, ...Object.values(s.kinds || {}));
+    for (const [kind, n] of Object.entries(s.kinds || {}).sort((a, b) => b[1] - a[1])) k.appendChild(row(names[kind] || kind, n / max, nf(n), kind === "doc"));
+    ticker();
+  }
+  function health(h) {
+    D.health = h;
+    const c = h.counts, total = STATUS.reduce((a, [k]) => a + (c[k] || 0), 0) || 1;
+    const bar = $("#hHealthBar"), leg = $("#hHealthLegend");
+    bar.textContent = ""; leg.textContent = "";
+    for (const [k, label, bg] of STATUS) {
+      const seg = el("span"); seg.style.width = (100 * (c[k] || 0) / total) + "%"; seg.style.background = bg; seg.title = `${c[k] || 0} ${label}`;
+      bar.appendChild(seg);
+      const li = el("div"); const sw = el("i"); sw.style.background = bg; li.appendChild(sw);
+      li.appendChild(document.createTextNode(label)); li.appendChild(el("b", "", nf(c[k] || 0))); leg.appendChild(li);
+    }
+    $("#hHealthTotal").textContent = nf(total) + " entries";
+    ticker();
+  }
+  function errors() { count($("#hCrash"), S.serverErrors || 0); }
+  function query(res) {
+    if (!res || typeof res.took_ms !== "number") return;
+    D.queries += 1; D.last = res;
+    D.lat.push(res.took_ms); if (D.lat.length > 40) D.lat.shift();
+    $("#hLatNow").textContent = res.took_ms + " ms";
+    $("#hQn").textContent = nf(D.queries);
+    const sorted = [...D.lat].sort((a, b) => a - b);
+    $("#hQmed").textContent = `${sorted[Math.floor(sorted.length / 2)]} / ${sorted[sorted.length - 1]} ms`;
+    $("#searchForm").dataset.keys = `${res.took_ms} MS · ${nf(res.searched)} DOCS · ${nf(res.total)} HITS`;
+    spark();
+    $("#hQhits").textContent = nf(res.total) + " hits";
+    const box = $("#hTerms2"); box.textContent = "";
+    const top = res.results && res.results[0];
+    const terms = top && top.receipt && top.receipt.terms;
+    if (terms && terms.length) {
+      const maxIdf = Math.max(...terms.map((t) => t.idf || 0), 0.01);
+      for (const t of terms) box.appendChild(row(t.term.slice(0, 9), (t.idf || 0) / maxIdf, `${t.df}`, !t.matched));
+      box.appendChild(el("div", "note", "bar = rarity (idf) · number = files containing the word"));
+    } else box.appendChild(el("div", "note", res.total ? "filter-only search: listed, not scored" : "no matches"));
+    const sp = $("#hSpectrum"); sp.textContent = "";
+    for (let i = 0; i < 15; i++) {
+      const r = res.results && res.results[i];
+      const c = el("i");
+      if (r && r.relevance !== null && r.relevance !== undefined) { c.style.opacity = 0.15 + 0.85 * r.relevance; if (i === 0) c.style.background = "var(--accent)"; c.title = `#${r.rank} · ${Math.round(r.relevance * 100)}%`; }
+      else c.style.background = "var(--line)";
+      sp.appendChild(c);
+    }
+    ticker();
+  }
+  function spark() {
+    const svg = $("#hSpark");
+    if (!svg || !D.lat.length) return;
+    const W = svg.clientWidth || 300, H = svg.clientHeight || 64, max = Math.max(...D.lat, 1);
+    const n = D.lat.length, dx = n > 1 ? W / (n - 1) : W;
+    const pts = D.lat.map((v, i) => `${(i * dx).toFixed(1)},${(H - 4 - (H - 10) * v / max).toFixed(1)}`).join(" ");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const last = D.lat[n - 1];
+    svg.innerHTML = `<polyline points="${pts}" fill="none" stroke="#eaeaea" stroke-width="1.5"/>` +
+      `<circle cx="${((n - 1) * dx).toFixed(1)}" cy="${(H - 4 - (H - 10) * last / max).toFixed(1)}" r="3.5" fill="#ff2a2a"/>` +
+      `<text x="4" y="11" fill="#8b8b8b" font-size="9" font-family="ui-monospace,monospace">MAX ${max} MS</text>`;
+  }
+  function ticker() {
+    const tr = $("#tickerTrack");
+    if (!tr) return;
+    const s = D.stats, h = D.health, r = D.receipts, q = D.last;
+    const items = [];
+    if (s) items.push(["Documents", nf(s.docs)], ["Files", nf(s.files)], ["Unique terms", nf(s.terms)]);
+    if (h) items.push(["Health", `${h.counts.indexed} ok · ${h.counts.warning} note · ${h.counts.empty} empty · ${h.counts.skipped} unreadable · ${h.counts.ignored} ignored`]);
+    items.push(["Server errors", nf(S.serverErrors || 0)]);
+    if (q) items.push(["Last search", `“${q.query}” ${q.took_ms} ms`]);
+    if (r && r.scale) { const big = r.scale[r.scale.length - 1]; items.push([`${nf(big.docs)} notes`, `${big.p50_ms.toFixed(1)} ms typical`]); }
+    if (r && r.relevance) items.push(["Relevance", `${r.relevance.hit_at_1}/${r.relevance.queries} right file first`]);
+    if (r && r.tests) items.push(["Tests", `${r.tests.count} passing`]);
+    if (r && r.chaos) items.push(["Chaos folder", `${r.chaos.entries} entries · ${r.chaos.crashes} crashes`]);
+    items.push(["Network", "127.0.0.1 only"], ["Dependencies", "0 · Python standard library"]);
+    tr.textContent = "";
+    for (let rep = 0; rep < 2; rep++) for (const [k, v] of items) {
+      const sp = el("span"); sp.appendChild(document.createTextNode(k + " ")); sp.appendChild(el("b", "", v)); tr.appendChild(sp);
+    }
+  }
+  function mix(r) {
+    const wrap = document.createDocumentFragment();
+    const rc = r.receipt;
+    if (rc && rc.terms && rc.total > 0) {
+      const box = el("div", "r-mix hud-only");
+      const bar = el("div", "bar");
+      const terms = el("div", "terms");
+      rc.terms.forEach((t, i) => {
+        const color = TERM_COLORS[i % TERM_COLORS.length];
+        if (t.matched) { const sg = el("span"); sg.style.width = (100 * t.score * rc.coverage / rc.total) + "%"; sg.style.background = color; sg.title = `${t.term}: ${(t.score * rc.coverage).toFixed(2)}`; bar.appendChild(sg); }
+        const lab = el("span"); const sw = el("i"); sw.style.background = color; lab.appendChild(sw);
+        lab.appendChild(el("b", "", t.term)); lab.appendChild(document.createTextNode(t.matched ? ` ×${t.tf_body}${t.tf_title ? "+" + t.tf_title + "T" : ""} · idf ${t.idf.toFixed(2)}` : " · absent"));
+        terms.appendChild(lab);
+      });
+      const bonus = rc.bonuses.reduce((a, b) => a + b.value, 0);
+      if (bonus > 0) { const sg = el("span"); sg.style.width = (100 * bonus / rc.total) + "%"; sg.style.background = "var(--hatch-red)"; sg.title = "bonuses: " + bonus.toFixed(2); bar.appendChild(sg); }
+      box.appendChild(bar);
+      box.appendChild(el("span", "lab", bonus > 0 ? `+${bonus.toFixed(2)} bonus · cov ×${rc.coverage.toFixed(2)}` : `cov ×${rc.coverage.toFixed(2)}`));
+      box.appendChild(terms);
+      wrap.appendChild(box);
+    }
+    if (r.lines > 1 && r.snippets && r.snippets.length) {
+      const map = el("div", "r-map hud-only");
+      map.title = "Where the previews sit in the file";
+      for (const sn of r.snippets) { const i = el("i"); i.style.left = Math.min(99.5, 100 * (sn.line - 1) / r.lines) + "%"; map.appendChild(i); }
+      map.appendChild(el("span", "", `${nf(r.lines)} LINES`));
+      wrap.appendChild(map);
+    }
+    return wrap;
+  }
+  async function bootSequence() {
+    let seen = false;
+    try { seen = sessionStorage.getItem("kosh-booted") === "1"; sessionStorage.setItem("kosh-booted", "1"); } catch (e) { seen = true; }
+    if (seen || !on() || calm.matches || !S.status || S.status.state !== "ready") return;
+    if (!D.stats) await stats();
+    const s = D.stats, h = D.health || S.health;
+    if (!s) return;
+    const box = $("#boot"), log = $("#bootLog");
+    log.textContent = "";
+    log.appendChild(el("span", "b-name", (S.meta && S.meta.name) || ""));
+    const lines = [
+      `> mount    ${shortRoot(s.root)}`,
+      `> scan     ${nf(s.files)} files`,
+      `> index    ${nf(s.docs)} documents · ${nf(s.terms)} unique terms`,
+      h ? `> health   ${h.counts.indexed} ok · ${h.counts.warning} note · ${h.counts.empty} empty · ${h.counts.skipped} unreadable · ${h.counts.ignored} ignored` : "",
+      `> ranker   ${s.ranker === "bm25" ? "BM25 · k1 1.2 · b 0.6" : s.ranker}`,
+      `> network  127.0.0.1 only`,
+    ].filter(Boolean);
+    box.hidden = false;
+    let stop = false;
+    const done = () => { if (stop) return; stop = true; box.classList.add("out"); setTimeout(() => { box.hidden = true; box.classList.remove("out"); }, 360); $("#q").focus(); };
+    box.onclick = done;
+    const key = () => { done(); document.removeEventListener("keydown", key, true); };
+    document.addEventListener("keydown", key, true);
+    for (const ln of lines) {
+      if (stop) return;
+      log.appendChild(document.createTextNode(ln + "\n"));
+      await new Promise((r) => setTimeout(r, 140));
+    }
+    const ok = el("span", "ok", "> ready_");
+    log.appendChild(ok);
+    await new Promise((r) => setTimeout(r, 650));
+    document.removeEventListener("keydown", key, true);
+    done();
+  }
+  function redraw() { spark(); ticker(); }
+  addEventListener("resize", spark);
+  return { init, live, stats, health, errors, query, mix, bootSequence, redraw };
+})();
 
 boot();
