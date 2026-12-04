@@ -404,7 +404,7 @@ const Cosmos = (() => {
       sec.querySelectorAll(".km .tr i").forEach((i) => (i.style.width = i.dataset.w));
       sec.querySelectorAll(".pipeline .num").forEach((n) => countUp(n, Number(n.dataset.to), Number(n.dataset.dig)));
     }
-  }, { threshold: 0.18 });
+  }, { threshold: 0.05, rootMargin: "0px 0px -8% 0px" });
 
   async function renderObservatory() {
     if (!isNight() || document.body.classList.contains("searching")) return;

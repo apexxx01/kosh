@@ -509,7 +509,7 @@ html:not([data-skin="void"]) .hud-only { display: none !important; }
 @keyframes tin { from { opacity: 0; transform: translateY(12px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 .t-kicker { font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
 .t-title { margin: 12px 0 10px; font-size: 32px; font-weight: 650; letter-spacing: -.03em; line-height: 1.05; }
-[data-skin="void"] .t-title { font: 400 46px/1 var(--serif); letter-spacing: -.025em; }
+[data-skin="void"] .tour .t-title, [data-skin="void"] .dlg h2.t-title { font: 400 46px/1.02 var(--serif); letter-spacing: -.025em; margin: 14px 0 12px; }
 .t-body { margin: 0 0 24px; color: var(--muted); font-size: 16px; max-width: 58ch; line-height: 1.6; }
 .t-foot { display: flex; align-items: center; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--line); }
 .t-dots { flex: 1; display: flex; justify-content: center; gap: 7px; }
