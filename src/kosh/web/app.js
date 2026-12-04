@@ -65,6 +65,27 @@ function highlighted(text, ranges, cls) {
   frag.appendChild(document.createTextNode(text.slice(last)));
   return frag;
 }
+/* Previews read like prose: drop markdown markers (**bold**, *em*, ## headings, `code`) and move the
+   highlight offsets with them. The viewer still shows the file exactly as it is. */
+function plainPreview(text, ranges) {
+  const drop = new Uint8Array(text.length);
+  const mark = (re, group) => {
+    for (const m of text.matchAll(re)) {
+      const start = m.index + (group ? m[0].indexOf(m[group]) : 0);
+      const len = group ? m[group].length : m[0].length;
+      for (let i = start; i < start + len; i++) drop[i] = 1;
+    }
+  };
+  mark(/\*\*|__|`/g);
+  mark(/(?:^|\s)(#{1,6}\s)/g, 1);
+  mark(/(?<![\w*])\*(?=[^\s*])|(?<=[^\s*])\*(?![\w*])/g);
+  const map = new Int32Array(text.length + 1);
+  let out = "";
+  for (let i = 0; i < text.length; i++) { map[i] = out.length; if (!drop[i]) out += text[i]; }
+  map[text.length] = out.length;
+  const r2 = ranges.map(([a, b]) => [map[a], map[Math.min(b, text.length)]]).filter(([a, b]) => b > a);
+  return [out, r2];
+}
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg;
@@ -308,8 +329,10 @@ function renderResults(res) {
   const sum = $("#summary");
   sum.textContent = "";
   sum.appendChild(el("b", "", res.total.toLocaleString()));
-  sum.appendChild(document.createTextNode(` file${res.total === 1 ? "" : "s"} matched `));
-  sum.appendChild(el("b", "", "“" + (res.corrected ? res.corrected.to : res.query) + "”"));
+  // "documents", not files: each email in a mailbox is its own document. No quote marks either:
+  // quotes would suggest an exact-phrase search when the words were matched separately.
+  sum.appendChild(document.createTextNode(` document${res.total === 1 ? "" : "s"} match `));
+  sum.appendChild(el("b", "q-echo", res.corrected ? res.corrected.to : res.query));
   sum.appendChild(document.createTextNode(` · searched ${res.searched.toLocaleString()} documents in ${res.took_ms} ms · ranked by ${res.ranker === "tfidf" ? "TF-IDF" : "BM25"}`));
   if (res.total > S.results.length) sum.appendChild(document.createTextNode(` · showing top ${S.results.length}`));
   const list = $("#results");
@@ -395,7 +418,7 @@ function renderResult(r, i) {
   for (const sn of r.snippets.slice(0, 3)) {
     const p = el("div", "snip");
     p.appendChild(el("span", "ln", "L" + sn.line));
-    p.appendChild(highlighted(sn.text, sn.highlights));
+    p.appendChild(highlighted(...plainPreview(sn.text, sn.highlights)));
     body.appendChild(p);
   }
   body.appendChild(HUD.mix(r));
@@ -693,6 +716,8 @@ function bindEvents() {
     if (t) { e.preventDefault(); $("#folderInput").value = t.replace(/^file:\/\//, "").trim(); }
   });
 
+  // After picking from a dropdown, hand the keyboard back so J/K/W/H/T work straight away.
+  document.querySelectorAll("select").forEach((s) => s.addEventListener("change", () => s.blur()));
   document.addEventListener("keydown", (e) => {
     const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
     const anyDialog = document.querySelector("dialog[open]");
@@ -703,6 +728,7 @@ function bindEvents() {
       return;
     }
     if (anyDialog) return;
+    if (e.key === "Escape" && typing && document.activeElement.tagName === "SELECT") { document.activeElement.blur(); return; }
     if (e.key === "Escape" && typing && document.activeElement.id === "q") {
       $("#q").blur();   // keep the query and results; the clear button or select-all empties it
       return;
@@ -715,7 +741,8 @@ function bindEvents() {
       }
       return;
     }
-    const k = e.key;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;   // Caps Lock must not kill shortcuts
+    if (k === "Enter" && ["BUTTON", "A", "SUMMARY"].includes(document.activeElement.tagName)) return;   // let the focused control act
     if (k === "/") { $("#q").focus(); $("#q").select(); e.preventDefault(); }
     else if (k === "j" || k === "ArrowDown") { if (S.results.length) { S.sel = Math.min(S.results.length - 1, S.sel + 1); markSel(); e.preventDefault(); } }
     else if (k === "k" || k === "ArrowUp") { if (S.results.length) { S.sel = Math.max(0, S.sel - 1); markSel(); e.preventDefault(); } }
@@ -738,8 +765,8 @@ setInterval(() => {
 }, 500);
 
 /* ---------- HUD: live telemetry. Every number below comes from the engine's API
-   (/api/status, /api/stats, /api/health, /api/search, /api/receipts) or is measured
-   in this browser (search latency, server errors). Nothing is invented. ---------- */
+   (/api/status, /api/stats, /api/health, /api/search, /api/receipts). Search time is the
+   engine's own measurement (took_ms); server errors are counted in this browser. ---------- */
 const HUD = (() => {
   const on = () => document.documentElement.dataset.skin === "hud";
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -832,7 +859,11 @@ const HUD = (() => {
     $("#hHealthTotal").textContent = nf(total) + " entries";
     ticker();
   }
-  function errors() { count($("#hCrash"), S.serverErrors || 0); }
+  function errors() {
+    const n = S.serverErrors || 0;
+    count($("#hCrash"), n);
+    $("#hCrash").classList.toggle("red", n > 0);   // red only when something is actually wrong
+  }
   function query(res) {
     if (!res || typeof res.took_ms !== "number") return;
     D.queries += 1; D.last = res;
@@ -850,7 +881,7 @@ const HUD = (() => {
     if (terms && terms.length) {
       const maxIdf = Math.max(...terms.map((t) => t.idf || 0), 0.01);
       for (const t of terms) box.appendChild(row(t.term.slice(0, 9), (t.idf || 0) / maxIdf, t.matched ? nf(t.df) : "absent", !t.matched));
-      box.appendChild(el("div", "note", "bar = rarity (idf) · number = files containing the word"));
+      box.appendChild(el("div", "note", "bar = rarity (idf) · number = documents containing the word"));
     } else box.appendChild(el("div", "note", res.total ? "filter-only search: listed, not scored" : "no matches"));
     const sp = $("#hSpectrum"); sp.textContent = "";
     for (let i = 0; i < 15; i++) {

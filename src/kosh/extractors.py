@@ -28,7 +28,7 @@ BINARY_EXTS = frozenset(
     .mp3 .wav .flac .aac .m4a .ogg .mp4 .mov .avi .mkv .webm .m4v
     .zip .gz .tgz .bz2 .xz .7z .rar .tar .dmg .iso .pkg .deb .rpm .apk .ipa .jar
     .exe .dll .so .dylib .bin .o .a .class .pyc .wasm
-    .xls .xlsx .ppt .pptx .key .numbers .pages .odt .ods .odp .doc
+    .xls .ppt .key .numbers .pages .odt .ods .odp .doc
     .ttf .otf .woff .woff2 .eot .sqlite .db .dat .pickle .pkl .npy .parquet""".split()
 )
 
@@ -66,3 +66,4 @@ def get_extractor(path: str):
 from . import ext_email  # noqa: E402,F401
 from . import ext_office  # noqa: E402,F401
 from . import ext_pdf  # noqa: E402,F401
+from . import ext_ooxml  # noqa: E402,F401

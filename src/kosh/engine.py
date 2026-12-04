@@ -29,7 +29,7 @@ from .query import Group, Phrase, Query, Term, parse
 from .rank import get_ranker
 from .reader import DEFAULT_MAX_BYTES, read_bytes
 from .snippets import CHECKPOINT_EVERY, highlight_all, make_snippets
-from .registry import sources, stores
+from .registry import extractors, sources, stores
 from .sources import Entry
 from .spell import Speller
 from .store import FORMAT_VERSION, MemoryStore
@@ -137,7 +137,12 @@ class Engine:
         return os.path.join(self.index_dir, f"{h}.json")
 
     def _settings_sig(self) -> str:
-        return f"{FORMAT_VERSION}|{__version__}|{self.max_bytes}|{int(self.include_hidden)}|{self.max_files}"
+        # Which reader handles which extension is part of the index: a plug-in that adds or replaces
+        # a reader (say .rtf) must not be served an index built without it.
+        readers = ",".join(f"{n}={getattr(f, '__module__', '')}.{getattr(f, '__qualname__', '')}"
+                           for n, f in sorted(extractors._items.items()))
+        rsig = hashlib.sha256(readers.encode("utf-8")).hexdigest()[:12]
+        return f"{FORMAT_VERSION}|{__version__}|{self.max_bytes}|{int(self.include_hidden)}|{self.max_files}|{rsig}"
 
     def _load_cache(self) -> None:
         """Load the saved index. File format: one JSON header line (with a SHA-256 of the body), then the
@@ -153,7 +158,7 @@ class Engine:
                 raise ValueError("cache was built for a different folder")
             if header.get("settings") != self._settings_sig():
                 # a newer version or different settings: an expected rebuild, not damage
-                self.notes.append("Index was saved by a different version or settings; rebuilt it for this one.")
+                self.notes.append("Index was saved by a different version, settings or plug-ins; rebuilt it for this one.")
                 self.store, self.files = self.store_cls(), {}
                 try:
                     os.remove(path)

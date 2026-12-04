@@ -83,14 +83,14 @@
 </main>
 
 <aside class="hud" id="hud" aria-label="Live telemetry from this index">
-  <section><h4>Server errors · this session <span>●</span></h4><div class="big red" id="hCrash">0</div>
+  <section><h4>Server errors · this session <span>●</span></h4><div class="big" id="hCrash">0</div>
     <div class="note" id="hCrashNote">counted live in this browser · unreadable files are listed in Health, never fatal</div></section>
   <section><h4>Index</h4><div class="cells">
     <div>Documents<b id="hDocs">0</b></div><div>Files<b id="hFiles">0</b></div>
     <div>Unique terms<b id="hTerms">0</b></div><div>Avg words<b id="hAvg">0</b></div></div></section>
   <section><h4>Health <span id="hHealthTotal"></span></h4><div class="hbar" id="hHealthBar"></div><div class="legend" id="hHealthLegend"></div></section>
-  <section><h4>Search latency <span id="hLatNow">–</span></h4><svg class="spark" id="hSpark" preserveAspectRatio="none"></svg>
-    <div class="kv"><span>Searches this session</span><b id="hQn">0</b></div>
+  <section><h4>Engine time per search <span id="hLatNow">–</span></h4><svg class="spark" id="hSpark" preserveAspectRatio="none"></svg>
+    <div class="kv"><span>Engine queries · incl. as-you-type</span><b id="hQn">0</b></div>
     <div class="kv"><span>Median / slowest</span><b id="hQmed">–</b></div></section>
   <section><h4>Last query <span id="hQhits"></span></h4><div id="hTerms2"><div class="note">type a search to see each word's rarity</div></div>
     <div class="spectrum" id="hSpectrum" title="Relevance of each result, best first"></div></section>

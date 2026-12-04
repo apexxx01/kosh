@@ -46,7 +46,7 @@ Query syntax: `"exact phrase"`, `-exclude`, `invoice OR bill`, `recur*`, `type:e
 
 `Source → Extractor → Tokenizer → Positional index → Query parser → Ranker (BM25) → Snippets → UI / CLI / JSON API`
 
-- **Reading**: every file goes through a safe reader (never opens pipes, caps size, sniffs disguised binaries, decodes UTF-8 / UTF-16 / Windows-1252). Extractors turn `.txt .md .eml .mbox .docx .html` (and 30 more text formats) into searchable text.
+- **Reading**: every file goes through a safe reader (never opens pipes, caps size, sniffs disguised binaries, decodes UTF-8 / UTF-16 / Windows-1252). Extractors turn `.txt .md .eml .mbox .docx .xlsx .pptx .html .pdf` (and 30 more text formats) into searchable text, all with the standard library.
 - **Indexing**: words are normalised (Unicode, case, accents, light stemming so *searching* finds *search*) and stored with their positions.
 - **Ranking**: BM25 (the same family of formula as Elasticsearch and Lucene). Rare words count more, repeats count less and less, long files don't win just by being long. Words in the file name or title get extra weight; files containing all your words, close together or as an exact phrase, get a bonus. Every result has a "Why this rank?" receipt showing the arithmetic.
 - **Measured relevance**: `PYTHONPATH=src python3 -m kosh.relevance` runs a hand-judged set of queries over the demo folder and reports how often the expected file comes first. It's our own test set, used as a regression guard; the number is in `receipts.json`.
@@ -55,12 +55,12 @@ Query syntax: `"exact phrase"`, `-exclude`, `invoice OR bill`, `recur*`, `type:e
 
   ```bash
   kosh serve ~/notes --plugin examples/plugins/rtf_extractor.py   # adds Rich Text (.rtf) files
-  kosh search ~/notes "client memo" --plugin my_ranker.py --ranker my_ranker
+  kosh search ~/notes "client memo" --plugin examples/plugins/bm25_strict.py --ranker bm25_strict
   ```
 
   A plug-in is a normal Python file, so it runs with your permissions; it is only loaded when you name it.
 - **PDF**: built in, standard library only (`src/kosh/ext_pdf.py`): compressed streams and object streams, page order, embedded-font Unicode maps, tables. Tested on PDFs from Chrome's Save as PDF and macOS Print to PDF. Password-protected and scanned (image-only) PDFs are listed in the Health Report with the reason, never silently ignored; reading scans needs OCR, which is on the roadmap. If the optional `pypdf` package is installed (`pip install ".[pdf]"`), it is used as a second opinion when the built-in reader finds no text.
-- **Scale**: `kosh bench` generates synthetic notes and measures indexing, search latency and memory; results go to `receipts.json`. The index is held in memory (about 1.2 GB for 50,000 short notes), so a disk-backed store is the next step for bigger folders.
+- **Scale**: `kosh bench` generates synthetic notes and measures indexing, search latency and memory; results go to `receipts.json`. The index is held in memory (peak memory while indexing 50,000 short notes was about 1.1 GB), so a disk-backed store is the next step for bigger folders.
 
 ## Tests
 

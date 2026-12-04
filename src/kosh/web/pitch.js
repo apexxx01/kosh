@@ -121,7 +121,7 @@ function sChaos() {
 function sHow() {
   const s = el("section", "slide");
   const pipe = el("div", "pipe");
-  ["Your folder", "Safe reader", "Extractors (.txt .md .eml .mbox .docx .html …)", "Tokenizer + stemmer", "Positional index", "BM25 ranker + phrase & closeness bonuses", "Snippets + receipts", "App · CLI · JSON API"]
+  ["Your folder", "Safe reader", "Extractors (.txt .md .eml .mbox .docx .xlsx .pptx .pdf .html …)", "Tokenizer + stemmer", "Positional index", "BM25 ranker + phrase & closeness bonuses", "Snippets + receipts", "App · CLI · JSON API"]
     .forEach((t, i) => { if (i) pipe.appendChild(el("span", "arr", "→")); pipe.appendChild(el("span", "step", t)); });
   add(s, el("div", "kicker", "How it works"), el("h2", null, "A real search engine, built from scratch. No libraries, no cloud."), pipe,
     add(el("ul"),
@@ -149,7 +149,7 @@ function sScale() {
     t.appendChild(add(el("tr"), el("td", null, fmt(r.docs)), el("td", "num", secs(r.index_seconds)), el("td", "num", fmt(r.p50_ms, 1) + " ms"),
       el("td", "num", fmt(r.p95_ms, 1) + " ms"), el("td", "num", secs(r.warm_start_seconds)), el("td", "num", secs(r.incremental_seconds)), el("td", "num", fmt(r.peak_rss_mb) + " MB")));
   }
-  add(s, t, el("p", "lead", `The honest limit: the index lives in memory, so ${fmt(big.docs)} notes need about ${fmt(big.peak_rss_mb / 1024, 1)} GB of RAM. A disk-backed store (SQLite) is the next plug-in for bigger folders.`),
+  add(s, t, el("p", "lead", `The honest limit: the index lives in memory, so peak memory while indexing ${fmt(big.docs)} notes was about ${fmt(big.peak_rss_mb / 1024, 1)} GB. A disk-backed store (SQLite) is the next plug-in for bigger folders.`),
     el("p", "src", `Measured with kosh bench on ${D.receipts.machine.cpu}, ${D.receipts.machine.memory_gb} GB, Python ${D.receipts.machine.python}, commit ${D.receipts.commit}, ${D.receipts.generated_at}. ${big.queries} queries per size. ${D.receipts.note}`));
   return s;
 }
@@ -171,7 +171,7 @@ function sGrow() {
     for (const g of groups.values()) row.appendChild(el("span", "chip " + (g.status === "live" ? "live" : "roadmap"), g.n > 1 ? `${g.label} (${g.n} types)` : g.label));
     s.appendChild(row);
   }
-  add(s, el("p", "lead", "Try it: kosh serve --plugin examples/plugins/rtf_extractor.py adds Rich Text files in 30 lines, without touching the engine. Rankers and index stores plug in the same way."),
+  add(s, el("p", "lead", "Try it: kosh serve --plugin examples/plugins/rtf_extractor.py adds Rich Text files in about 35 lines, without touching the engine. Rankers plug in the same way (examples/plugins/bm25_strict.py); the index store has an interface, with SQLite next."),
     el("p", "src", "● works today   ○ optional or roadmap: registered in the code but not built in (shown, not demoed). Read live from this running app."));
   return s;
 }
@@ -184,7 +184,7 @@ function sWho() {
       add(el("div"), el("h3", null, "Why now"), add(el("ul"),
         el("li", null, "Cloud AI search means uploading your files. Samsung restricted staff use of generative AI after engineers pasted sensitive code into ChatGPT (Bloomberg, 2 May 2023)."),
         el("li", null, "In a separate 2024 survey of privacy and security professionals, 27% said their organisation had banned GenAI at least temporarily (Cisco 2024 Data Privacy Benchmark Study)."),
-        el("li", null, "In India, the Digital Personal Data Protection Act 2023 makes firms answerable for where client data goes."))),
+        el("li", null, "In India, the Digital Personal Data Protection Act 2023 makes firms that process personal data accountable for protecting it."))),
       add(el("div"), el("h3", null, "Plan"), add(el("ul"),
         el("li", null, "Free: students and personal use. The funnel."),
         el("li", null, "Pro, starting hypothesis ₹3,999/year: CAs, lawyers, consultants whose client folders must never leave the laptop. One billable hour saved a month pays for it."),
@@ -213,7 +213,7 @@ function sCompete() {
     for (const [cls, txt] of r.slice(1)) tr.appendChild(el("td", cls, txt));
     t.appendChild(tr);
   }
-  add(s, t, el("p", "lead", "Where we lose today: no reading of scanned pages yet (text PDFs are built in; OCR is on the roadmap) and no meaning-based search. Where we win: every rank is explained, the same query gives the same answer, and there is no network code at all, so “nothing was uploaded” is checkable, not a promise."),
+  add(s, t, el("p", "lead", "Where we lose today: scanned pages need OCR (on the roadmap), old binary .doc and .xls files aren\u2019t read yet (.docx, .xlsx and .pptx are), and there is no meaning-based search. Where we win: every rank is explained, the same query gives the same answer, and it makes no outbound connections (it only listens on 127.0.0.1), so “nothing was uploaded” is checkable, not a promise."),
     el("p", "src", "Our own reading of each tool's default behaviour, not a lab test; “partly” means some cases, not all. Corrections welcome."));
   return s;
 }
@@ -252,6 +252,11 @@ function show(i) {
   [...document.querySelectorAll("#dots i")].forEach((d, k) => d.classList.toggle("on", k === D.slide));
   history.replaceState(null, "", "#" + (D.slide + 1));
   const cur = slides[D.slide];
+  const pad = (n) => String(n).padStart(2, "0");
+  const no = $("#dbNo"), bar = $("#dbBar"), title = $("#dbTitle");
+  if (no) no.textContent = `${pad(D.slide + 1)} / ${pad(slides.length)}`;
+  if (bar) bar.style.width = `${((D.slide + 1) / slides.length) * 100}%`;
+  if (title) { const k = cur && cur.querySelector(".kicker"); title.textContent = k ? k.textContent.toUpperCase() : ""; }
   if (cur && cur.onshow) cur.onshow();
 }
 
@@ -260,6 +265,8 @@ async function boot() {
   try { D.receipts = await getJSON("/api/receipts"); } catch (e) { D.receipts = null; }
   try { D.stats = await getJSON("/api/stats"); } catch (e) { D.stats = null; }
   document.title = D.meta.name + " · pitch";
+  if ($("#dbBrand") && D.meta.name) { $("#dbBrand").textContent = D.meta.name.toUpperCase(); $("#dbBrand").appendChild(el("sup", null, "®")); }
+  if ($("#dbCommit") && D.receipts) $("#dbCommit").textContent = `RECEIPTS @ ${D.receipts.commit}`;
   const deck = $("#deck");
   const dots = $("#dots");
   BUILDERS.forEach((b, i) => {
