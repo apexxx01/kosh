@@ -2,6 +2,8 @@
 
 **Google for your own files. Private, offline, and it shows its work.**
 
+**Live demo: [kosh-search.vercel.app](https://kosh-search.vercel.app)** (the hosted copy searches only the bundled sample notes; to search your own folders, install it locally as below)
+
 Kosh searches a folder of notes, emails and documents. Type a word or phrase and it ranks the files that talk about it most, shows the best matching passage with every match highlighted, and explains exactly why each file ranked where it did. Messy folders don't break it: empty files, unreadable files, wrong encodings, named pipes and symlink loops are all reported in a Health Report instead of crashing the app.
 
 Pure Python standard library: no installs, no internet, nothing leaves your computer.
